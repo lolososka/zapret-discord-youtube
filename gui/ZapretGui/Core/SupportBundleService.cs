@@ -91,7 +91,10 @@ public static class SupportBundleService
 
         var snapshot = Capture(state);
         return Task.Run(
-            () => WriteAtomic(destinationPath, snapshot, cancellationToken),
+            () => LocalPrivacySettings.Instance.WithJournalPolicy(
+                allowed => WriteAtomic(destinationPath,
+                    allowed ? snapshot : snapshot with { Log = Array.Empty<LogSnapshot>(), JournalExcluded = true },
+                    cancellationToken), snapshot.JournalRevision),
             cancellationToken);
     }
 
@@ -117,13 +120,16 @@ public static class SupportBundleService
                 result.Error))
             .ToArray();
 
-        var log = state.Log
-            .TakeLast(MaxLogLines)
-            .Select(static line => new LogSnapshot(
-                line.Time,
-                line.Level.ToString(),
-                line.Text))
-            .ToArray();
+        var privacy = LocalPrivacySettings.Instance;
+        long journalRevision = 0;
+        var log = privacy.WithJournalPolicy(allowed =>
+        {
+            journalRevision = privacy.JournalRevision;
+            return allowed ? state.Log
+                .TakeLast(MaxLogLines)
+                .Select(static line => new LogSnapshot(line.Time, line.Level.ToString(), line.Text))
+                .ToArray() : Array.Empty<LogSnapshot>();
+        });
 
         var privateStrategyNames = state.Strategies
             .Where(static strategy =>
@@ -170,6 +176,8 @@ public static class SupportBundleService
                 settings.AutoRestartOnCrash),
             Diagnostics: diagnostics,
             Probes: probes,
+            JournalRevision: journalRevision,
+            JournalExcluded: !privacy.PersistLogs,
             Log: log,
             SensitiveValues: SensitiveValues(
                 telegram.Secret,
@@ -403,6 +411,8 @@ public static class SupportBundleService
     private static string BuildJournal(Snapshot snapshot, ReportRedactor redactor)
     {
         var sb = new StringBuilder();
+        if (snapshot.JournalExcluded)
+            return "Журнал не включён: запись журнала на диск отключена в настройках конфиденциальности.\n";
         sb.Append("Строк в снимке: ")
           .AppendLine(snapshot.Log.Length.ToString(CultureInfo.InvariantCulture))
           .AppendLine("Время приведено к UTC. Адреса, пути и секреты заменены маркерами.")
@@ -1129,6 +1139,8 @@ public static class SupportBundleService
         SettingsSnapshot Settings,
         DiagnosticSnapshot[] Diagnostics,
         ProbeSnapshot[] Probes,
+        long JournalRevision,
+        bool JournalExcluded,
         LogSnapshot[] Log,
         string[] SensitiveValues);
 

@@ -432,8 +432,9 @@ public static class DiagnosticsRunner
 
             if (root is not null && found)
             {
-                r.Status = CheckStatus.Ok;
-                r.Detail = "В системе настроен зашифрованный DNS (DoH).";
+                r.Status = CheckStatus.Inconclusive;
+                r.Detail = "Найдены параметры DoH. Использование активным адаптером и отсутствие незашифрованного fallback не подтверждены. " +
+                           "Проверьте настройки в разделе «Приватность».";
                 return;
             }
         }
@@ -449,8 +450,8 @@ public static class DiagnosticsRunner
         }
 
         r.Status = CheckStatus.Warning;
-        r.Detail = "Зашифрованный DNS не обнаружен. Настройте DNS-over-HTTPS в браузере со сторонним DNS-провайдером; " +
-                   "в Windows 11 это можно включить в параметрах адаптера, тогда предупреждение исчезнет.";
+        r.Detail = "Параметры DoH не обнаружены этой проверкой. Браузер может использовать собственный DNS. " +
+                   "Настройки Windows можно проверить в разделе «Приватность».";
     }
 
     private static bool TryScanDohFlags(

@@ -6,7 +6,7 @@ public sealed partial class AppState
     public ConnectionAssistant Assistant => _assistant ??= new ConnectionAssistant(this);
 
     internal bool CanRunAssistant => CanStartBypassOperation && !IsBusy && !IsApplyingStrategy
-                                     && !Tester.IsRunning && !IsProbing;
+                                     && !Tester.IsRunning && !IsProbing && !IsApplicationScoped;
     internal bool IsAssistantShuttingDown => _isShuttingDown;
     internal CancellationToken AssistantShutdownToken => _shutdownCancellation.Token;
     internal Task RunAssistantOperationAsync(Func<CancellationToken, Task> operation)

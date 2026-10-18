@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained>
+    <AssemblyName>ZapretUI.Preview</AssemblyName><ApplicationIcon>../ZapretGui/Assets/app.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZapretGui/ZapretGui.csproj" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <Content Include="../ZapretGui/Assets/ThirdParty/SvgSpinners-LICENSE.txt" Link="licenses/SvgSpinners-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)wpf-ui/4.3.0/LICENSE.md" Link="licenses/WPF-UI-LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)wpf-ui/4.3.0/ThirdPartyNotices.txt" Link="licenses/WPF-UI-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../ZapretGui/MainWindow.xaml" Link="ui-source/MainWindow.xaml" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../ZapretGui/Views/*.xaml" Link="ui-source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

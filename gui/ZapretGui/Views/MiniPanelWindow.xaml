@@ -1,0 +1,41 @@
+<Window x:Class="ZapretGui.Views.MiniPanelWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ctl="clr-namespace:ZapretGui.Controls"
+ Title="Zapret · мини-панель" Icon="{DynamicResource BrandIcon}" Width="360" SizeToContent="Height" ResizeMode="NoResize"
+ WindowStyle="None" ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual"
+ Background="{StaticResource BrushBgBase}" Foreground="{StaticResource BrushTextPrimary}" FontFamily="{StaticResource FontUI}"
+ UseLayoutRounding="True" KeyDown="OnKeyDown" Deactivated="OnDeactivated">
+ <Border x:Name="PanelRoot" BorderBrush="{StaticResource BrushHairlineStrong}" BorderThickness="1" Padding="22">
+  <StackPanel>
+   <DockPanel Margin="0,0,0,22">
+    <Button x:Name="DismissAction" DockPanel.Dock="Right" Content="×" Width="32" Height="32" Padding="0" FontSize="20" Style="{StaticResource GhostButtonStyle}" Click="OnHide" AutomationProperties.Name="Закрыть мини-панель"/>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Image Source="{DynamicResource BrandIcon}" Width="24" Height="24" Margin="0,0,10,0"/>
+     <TextBlock x:Name="MiniBrand" Text="ZAPRET" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+    </StackPanel>
+   </DockPanel>
+   <TextBlock Text="{Binding StatusTitle}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
+   <TextBlock Text="{Binding UptimeText}" FontFamily="{StaticResource FontMono}" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" Margin="0,8,0,20"/>
+   <Button x:Name="PowerAction" Command="{Binding ToggleBypassCommand}" Height="42" HorizontalAlignment="Stretch" ctl:Fx.PressScale="True">
+    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+     <Setter Property="Content" Value="Включить обход"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding IsRunning}" Value="True"><Setter Property="Content" Value="Выключить обход"/></DataTrigger>
+      <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Content" Value="Подождите…"/></DataTrigger>
+     </Style.Triggers>
+    </Style></Button.Style>
+   </Button>
+   <Border BorderBrush="{StaticResource BrushHairlineWeak}" BorderThickness="0,1,0,1" Padding="0,15" Margin="0,20,0,0">
+    <StackPanel>
+     <TextBlock Text="Стратегия" Style="{StaticResource CaptionTextStyle}"/>
+     <Button x:Name="StrategyAction" Click="OnStrategies" Style="{StaticResource LinkButtonStyle}" HorizontalAlignment="Left" Margin="-8,4,0,0" MaxWidth="308" AutomationProperties.Name="Выбрать стратегию в основном окне">
+      <TextBlock Text="{Binding SelectedStrategyName}" FontFamily="{StaticResource FontMono}" TextTrimming="CharacterEllipsis" MaxWidth="290"/>
+     </Button>
+     <TextBlock Text="{Binding ApplicationScopeText}" Style="{StaticResource CaptionTextStyle}" Margin="0,7,0,0"/>
+    </StackPanel>
+   </Border>
+   <TextBlock Text="{Binding Traffic.TransferRatesText}" ToolTip="Суммарный трафик сетевых интерфейсов" FontFamily="{StaticResource FontMono}" FontSize="11" Foreground="{StaticResource BrushTextSecondary}" Margin="0,16,0,0"/>
+   <Button x:Name="OpenAction" Content="Открыть Zapret" Click="OnOpen" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Stretch" Margin="0,18,0,0"/>
+  </StackPanel>
+ </Border>
+</Window>

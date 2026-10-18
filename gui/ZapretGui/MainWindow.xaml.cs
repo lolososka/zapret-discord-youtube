@@ -16,14 +16,16 @@ namespace ZapretGui;
 
 public partial class MainWindow : System.Windows.Window
 {
-    private const double NavPitch = 44.0;
+    private const double NavPitch = 50.0;
     private const int WM_GETMINMAXINFO = 0x0024;
     private const int MONITOR_DEFAULTTONEAREST = 0x00000002;
 
     private readonly Dictionary<string, UIElement> _pages = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Key, RadioButton Button)> _nav = new();
+    private readonly DeferredWindowClose _deferredClose;
 
     private TrayIconService? _tray;
+    private MiniPanelWindow? _miniPanel;
     private Storyboard? _statusPulse;
     private WindowState _restoreState = System.Windows.WindowState.Normal;
 
@@ -40,24 +42,30 @@ public partial class MainWindow : System.Windows.Window
     private bool _closingInProgress;
     private bool _shutdownDone;
     private bool _preparedExitApproved;
+    private UpdateDialogWindow? _updateDialog;
+    private string? _updatePromptedVersion;
+    private bool _updateRequestActive;
 
     public MainWindow()
     {
         InitializeComponent();
+        _deferredClose = new DeferredWindowClose(this);
 
         DataContext = AppState.Instance;
 
         _startHidden = App.StartMinimizedRequested || AppSettings.Current.StartMinimized;
         // Окно, стартующее в трей, не увидит ContentRendered — оно не должно остаться прозрачным.
-        RootBorder.Opacity = _startHidden ? 1 : 0;
+        RootBorder.Opacity = 1;
+        ApplyNavigationPlacement();
+        SizeChanged += (_, _) => ApplyNavigationPlacement();
 
         _nav.Add(("dashboard", NavDashboard));
         _nav.Add(("strategies", NavStrategies));
-        _nav.Add(("assistant", NavAssistant));
         _nav.Add(("diagnostics", NavDiagnostics));
         _nav.Add(("telegram", NavTelegram));
         _nav.Add(("logs", NavLogs));
         _nav.Add(("settings", NavSettings));
+        _nav.Add(("privacy", NavPrivacy));
 
         foreach (var (_, button) in _nav)
             button.Checked += OnNavChecked;
@@ -76,6 +84,12 @@ public partial class MainWindow : System.Windows.Window
     /// <summary>Переход между dashboard, strategies, assistant, diagnostics, telegram, logs, settings.</summary>
     public void NavigateTo(string key)
     {
+        if (string.Equals(key,"assistant",StringComparison.OrdinalIgnoreCase))
+        {
+            NavigateTo("strategies");
+            if (_pages.TryGetValue("strategies",out var strategies) && strategies is StrategiesView page) page.ShowAutoPick();
+            return;
+        }
         if (string.IsNullOrWhiteSpace(key))
             return;
 
@@ -93,23 +107,33 @@ public partial class MainWindow : System.Windows.Window
         ShowPage(index);
     }
 
+    public void ApplyNavigationPlacement()
+        => ShellLayout.Apply(this, AppSettings.Current.NavigationPlacement, AppSettings.Current.NavigationStyle);
+
     /// <summary>Закрывает приложение по-настоящему после запуска внешнего update-helper.</summary>
     public void ExitForPreparedUpdate()
     {
+        if (_closingInProgress || _shutdownDone) return;
         _reallyExit = true;
         Close();
     }
 
     public bool TryApprovePreparedExit()
     {
+        if (!ConfirmPrivacyIdle())
+            return false;
         if (!ConfirmUnsavedUserLists())
             return false;
         _preparedExitApproved = true;
+        SetPrivacyOperationsBlocked(true);
         return true;
     }
 
-    public void CancelPreparedExitApproval() =>
+    public void CancelPreparedExitApproval()
+    {
         _preparedExitApproved = false;
+        if (!_closingInProgress) SetPrivacyOperationsBlocked(false);
+    }
 
     // ──────────────────────────────────────────────────────── жизненный цикл
 
@@ -158,6 +182,7 @@ public partial class MainWindow : System.Windows.Window
         {
             _tray = new TrayIconService(this);
             _tray.ShowRequested += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+            _tray.MiniPanelRequested += (_, _) => Dispatcher.Invoke(ShowMiniPanel);
             _tray.StartRequested += (_, _) => Dispatcher.Invoke(ToggleBypass);
             _tray.StopRequested += (_, _) => Dispatcher.Invoke(ToggleBypass);
             _tray.ExitRequested += (_, _) => Dispatcher.Invoke(ExitApplication);
@@ -206,9 +231,16 @@ public partial class MainWindow : System.Windows.Window
         if (_closingInProgress)
             return;
 
+        if (!ConfirmPrivacyIdle())
+            return;
+
         if (!_preparedExitApproved && !ConfirmUnsavedUserLists())
             return;
         _closingInProgress = true;
+        _tray?.CancelMiniPanelRequest();
+        _miniPanel?.Close();_miniPanel=null;
+        SetPrivacyOperationsBlocked(true);
+        if (_updateDialog is not null) await _updateDialog.CancelAndCloseAsync();
 
         StopStatusPulse();
 
@@ -233,8 +265,7 @@ public partial class MainWindow : System.Windows.Window
         catch { /* иконка уже снята */ }
         _tray = null;
 
-        _shutdownDone = true;
-        Close();
+        _deferredClose.TryQueue(() => _shutdownDone = true);
     }
 
     private bool ConfirmUnsavedUserLists()
@@ -245,10 +276,27 @@ public partial class MainWindow : System.Windows.Window
         return strategies.ConfirmDiscardUserListChanges();
     }
 
+    private bool ConfirmPrivacyIdle()
+    {
+        if (!_pages.TryGetValue("privacy", out var page) || page is not PrivacyView { IsBusy: true }) return true;
+        MessageBox.Show(this, "Дождитесь завершения настройки приватности перед выходом или обновлением.",
+            "Приватность", MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
+    private void SetPrivacyOperationsBlocked(bool blocked)
+    {
+        if (_pages.TryGetValue("privacy", out var page) && page is PrivacyView privacy)
+            privacy.OperationsBlocked = blocked;
+    }
+
     private void OnWindowClosed(object? sender, EventArgs e)
     {
+        _miniPanel?.Close();_miniPanel=null;
         AppState.Instance.Notification -= OnAppNotification;
         AppState.Instance.PropertyChanged -= OnAppStateChanged;
+        if (_pages.TryGetValue("privacy", out var privacy) && privacy is PrivacyView privacyView)
+            privacyView.Dispose();
 
         StopStatusPulse();
 
@@ -280,7 +328,11 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
-    private void OnWindowActivated(object? sender, EventArgs e) => ResumeAmbience();
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        ResumeAmbience();
+        Dispatcher.BeginInvoke(new Action(TryOfferUpdate));
+    }
 
     private void OnWindowDeactivated(object? sender, EventArgs e) => PauseAmbience();
 
@@ -301,6 +353,7 @@ public partial class MainWindow : System.Windows.Window
                 Key.D5 or Key.NumPad5 => 4,
                 Key.D6 or Key.NumPad6 => 5,
                 Key.D7 or Key.NumPad7 => 6,
+                Key.D8 or Key.NumPad8 => 7,
                 _ => -1,
             };
 
@@ -362,6 +415,9 @@ public partial class MainWindow : System.Windows.Window
 
     private void RestoreFromTray()
     {
+        if (_closingInProgress || _shutdownDone) return;
+        _tray?.CancelMiniPanelRequest();
+        _miniPanel?.Dismiss();
         try
         {
             if (!IsVisible)
@@ -381,6 +437,19 @@ public partial class MainWindow : System.Windows.Window
         {
             App.WriteCrashLog(ex, fatal: false);
         }
+    }
+
+    private void ShowMiniPanel()
+    {
+        if(_closingInProgress||_shutdownDone||_updateRequestActive||!IsEnabled)return;
+        if(Application.Current.Windows.OfType<Window>().Any(window=>window.Owner==this&&window.IsVisible))return;
+        if(_miniPanel is null)
+        {
+            _miniPanel=new MiniPanelWindow(AppState.Instance);
+            _miniPanel.OpenRequested+=(_,_)=>RestoreFromTray();
+            _miniPanel.StrategiesRequested+=(_,_)=> { RestoreFromTray();NavigateTo("strategies"); };
+        }
+        if(_miniPanel.IsVisible)_miniPanel.Dismiss();else _miniPanel.ShowNearTray();
     }
 
     private void HideToTray(bool silent)
@@ -403,6 +472,7 @@ public partial class MainWindow : System.Windows.Window
 
     private void ExitApplication()
     {
+        if (_closingInProgress || _shutdownDone) return;
         _reallyExit = true;
         Close();
     }
@@ -412,6 +482,8 @@ public partial class MainWindow : System.Windows.Window
 
     private void OnAppStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(AppState.HasUpdate) or nameof(AppState.UpdateAvailableVersion))
+            Dispatcher.BeginInvoke(new Action(TryOfferUpdate));
         if (e.PropertyName is nameof(AppState.IsRunning))
         {
             PushTrayState();
@@ -420,6 +492,65 @@ public partial class MainWindow : System.Windows.Window
         else if (e.PropertyName is nameof(AppState.BypassState) or nameof(AppState.SelectedStrategyName))
         {
             PushTrayState();
+        }
+    }
+
+    private void TryOfferUpdate()
+    {
+        if (!_loadedOnce || !IsVisible || !IsActive || !IsEnabled || WindowState == WindowState.Minimized ||
+            _closingInProgress || _shutdownDone || _updateRequestActive || !AppState.Instance.HasUpdate) return;
+        if (Application.Current.Windows.OfType<Window>().Any(window => window.Owner == this && window.IsVisible)) return;
+        var offered = AppState.Instance.UpdateAvailableVersion;
+        if (string.Equals(offered, _updatePromptedVersion, StringComparison.Ordinal)) return;
+        _ = RequestUpdateAsync();
+    }
+
+    public async Task RequestUpdateAsync()
+    {
+        if (_updateRequestActive || _closingInProgress || _shutdownDone) return;
+        if (!AppState.Instance.HasUpdate)
+        {
+            AppState.Instance.Notify("Новая версия не найдена. Сначала проверьте обновления.", ToastKind.Info); return;
+        }
+        var offered = AppState.Instance.UpdateAvailableVersion!;
+        _updatePromptedVersion = offered;
+        _updateRequestActive = true;
+        UpdatePreparation? prepared = null;
+        var handedOff = false;
+        var approved = false;
+        try
+        {
+            var dialog = new UpdateDialogWindow(UpdateService.LocalVersion, offered.Split('·')[0].Trim(),
+                (progress, ct) => ForkUpdateService.PrepareLatestAsync(progress, ct),
+                discarded => _ = Task.Run(() => ForkUpdateService.DiscardPrepared(discarded))) { Owner = this };
+            _updateDialog = dialog;
+            ModalScrim.Visibility = Visibility.Visible;
+            if (!Fx.ReducedMotion) ModalScrim.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+            if (dialog.ShowDialog() != true || !dialog.UpdateAccepted || _closingInProgress || _shutdownDone) return;
+            prepared = dialog.PreparedUpdate;
+            if (!UpdatePromptSession.IsValidatedPreparation(prepared)) return;
+            if (!TryApprovePreparedExit()) { AppState.Instance.Notify("Обновление отложено. Завершите текущую операцию и сохраните списки.", ToastKind.Warning); return; }
+            approved = true;
+            if (!PortableUpdateInstaller.LaunchHelper(prepared!.PlanPath!, prepared.PlanSha256!, out var error))
+            {
+                AppState.Instance.Notify("Не удалось запустить обновление: " + UpdatePromptSession.DisplayText(error, "Повторите попытку."), ToastKind.Error); return;
+            }
+            handedOff = true;
+            AppState.Instance.Notify("Пакет проверен. Перезапускаем программу…", ToastKind.Success);
+            ExitForPreparedUpdate();
+        }
+        catch (Exception exception)
+        {
+            App.WriteCrashLog(exception, fatal: false);
+            AppState.Instance.Notify("Не удалось открыть или подготовить обновление. Повторите попытку.", ToastKind.Error);
+        }
+        finally
+        {
+            _updateDialog = null;
+            ModalScrim.BeginAnimation(OpacityProperty, null); ModalScrim.Visibility = Visibility.Collapsed;
+            if (!handedOff && prepared is not null) await Task.Run(() => ForkUpdateService.DiscardPrepared(prepared));
+            if (!handedOff && approved) CancelPreparedExitApproval();
+            _updateRequestActive = false;
         }
     }
 
@@ -520,6 +651,7 @@ public partial class MainWindow : System.Windows.Window
         "telegram" => SafeCreate(() => new TelegramView(), "Телеграм"),
         "logs" => SafeCreate(() => new LogsView(), "Журнал"),
         "settings" => SafeCreate(() => new SettingsView(), "Настройки"),
+        "privacy" => SafeCreate(() => new PrivacyView { OperationsBlocked = _closingInProgress || _preparedExitApproved }, "Приватность"),
 
         _ => BuildPlaceholder("Страница недоступна", "Раздел не найден"),
     };
@@ -886,102 +1018,17 @@ public partial class MainWindow : System.Windows.Window
 
     // ──────────────────────────────────────────────────────── акцент
 
-    /// <summary>
-    /// Применяет пресет акцента. Если в сборке есть AccentManager (его пишет страница
-    /// «Настройки»), источником истины остаётся он — иначе ключи подменяются здесь.
-    /// </summary>
-    private static void ApplyAccent(string? preset)
+    /// <summary>Startup and settings must use exactly the same typed theme implementation.</summary>
+    internal static void ApplyAccent(string? preset)
     {
         try
         {
-            if (TryExternalAccentManager(preset))
-                return;
-
-            var resources = Application.Current?.Resources;
-            if (resources is null)
-                return;
-
-            var (start, mid, end) = PresetColors(preset);
-
-            resources["ColorAccentStart"] = start;
-            resources["ColorAccentMid"] = mid;
-            resources["ColorAccentEnd"] = end;
-
-            resources["BrushAccentStart"] = Frozen(new SolidColorBrush(start));
-            resources["BrushAccentMid"] = Frozen(new SolidColorBrush(mid));
-            resources["BrushAccentEnd"] = Frozen(new SolidColorBrush(end));
-            resources["BrushAccentGlow"] = Frozen(new SolidColorBrush(WithAlpha(mid, 0x8C)));
-            resources["BrushAccentWash"] = Frozen(new SolidColorBrush(WithAlpha(mid, 0x1A)));
-            resources["BrushAccentDim"] = Frozen(new SolidColorBrush(WithAlpha(mid, 0x52)));
-            resources["BrushStateRunning"] = Frozen(new SolidColorBrush(mid));
-
-            var gradient = new LinearGradientBrush
-            {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(1, 1),
-            };
-            gradient.GradientStops.Add(new GradientStop(start, 0.0));
-            gradient.GradientStops.Add(new GradientStop(mid, 0.5));
-            gradient.GradientStops.Add(new GradientStop(end, 1.0));
-            resources["BrushAccentGradient"] = Frozen(gradient);
-
-            var indicator = new LinearGradientBrush
-            {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(0, 1),
-            };
-            indicator.GradientStops.Add(new GradientStop(start, 0.0));
-            indicator.GradientStops.Add(new GradientStop(end, 1.0));
-            resources["BrushNavIndicator"] = Frozen(indicator);
+            Themes.AccentManager.Apply(preset ?? "Black");
         }
         catch (Exception ex)
         {
             App.WriteCrashLog(ex, fatal: false);
         }
-    }
-
-    private static bool TryExternalAccentManager(string? preset)
-    {
-        try
-        {
-            var assembly = typeof(MainWindow).Assembly;
-            var type = assembly.GetType("ZapretGui.Core.AccentManager", throwOnError: false)
-                       ?? assembly.GetType("ZapretGui.Controls.AccentManager", throwOnError: false)
-                       ?? assembly.GetType("ZapretGui.AccentManager", throwOnError: false);
-
-            var method = type?.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static,
-                                         binder: null, types: new[] { typeof(string) }, modifiers: null);
-            if (method is null)
-                return false;
-
-            method.Invoke(null, new object?[] { preset });
-            return true;
-        }
-        catch (Exception ex)
-        {
-            App.WriteCrashLog(ex, fatal: false);
-            return false;
-        }
-    }
-
-    private static (Color Start, Color Mid, Color End) PresetColors(string? preset) => preset?.ToLowerInvariant() switch
-    {
-        "violet" => (Rgb(0x6E, 0x5C, 0xFF), Rgb(0x8B, 0x57, 0xFF), Rgb(0xA8, 0x55, 0xF7)),
-        "emerald" => (Rgb(0x35, 0xE8, 0xA6), Rgb(0x23, 0xD3, 0xA2), Rgb(0x14, 0xB8, 0xA6)),
-        "rose" => (Rgb(0xFF, 0x7A, 0x9C), Rgb(0xFF, 0x54, 0x79), Rgb(0xF0, 0x35, 0x6A)),
-        "amber" => (Rgb(0xFF, 0xC9, 0x4B), Rgb(0xFF, 0xA6, 0x44), Rgb(0xFF, 0x85, 0x3D)),
-        _ => (Rgb(0x26, 0xE0, 0xF2), Rgb(0x29, 0xC4, 0xFA), Rgb(0x2F, 0xA8, 0xFF)),
-    };
-
-    private static Color Rgb(byte r, byte g, byte b) => Color.FromRgb(r, g, b);
-
-    private static Color WithAlpha(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
-
-    private static T Frozen<T>(T brush) where T : Freezable
-    {
-        if (brush.CanFreeze)
-            brush.Freeze();
-        return brush;
     }
 
     // ──────────────────────────────────────────────────────── кнопки хрома

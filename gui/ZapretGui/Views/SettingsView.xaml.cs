@@ -84,6 +84,10 @@ public partial class SettingsView : UserControl
         Select(AccentPicker, AccentManager.CurrentName);
 
         ReducedMotionSwitch.IsChecked = s.ReducedMotion;
+        CursorBackgroundSwitch.IsChecked = s.CursorBackground;
+        NavigationPicker.SelectedIndex = s.NavigationPlacement switch { "Top" => 1, "Right" => 2, _ => 0 };
+        NavigationStylePicker.SelectedIndex = s.NavigationStyle switch { "Line" => 1, "Icons" => 2, _ => 0 };
+        ScopeModeText.Text = _state.ApplicationScopeText;
 
         // Источник истины по автозапуску — реестр, а не файл настроек.
         var autostart = Autostart.IsEnabled();
@@ -134,6 +138,28 @@ public partial class SettingsView : UserControl
         });
     }
 
+    private async void OnApplicationsClick(object sender,RoutedEventArgs e)
+    {
+        await ApplicationScopeEditor.EditAsync(Window.GetWindow(this),_state);
+        ScopeModeText.Text = _state.ApplicationScopeText;
+    }
+
+    private void OnNavigationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress || NavigationPicker.SelectedItem is not ComboBoxItem { Tag: string placement }) return;
+        AppSettings.Current.NavigationPlacement = placement;
+        AppSettings.Save();
+        if (Window.GetWindow(this) is MainWindow window) window.ApplyNavigationPlacement();
+    }
+
+    private void OnNavigationStyleChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress || NavigationStylePicker.SelectedItem is not ComboBoxItem { Tag: string variant }) return;
+        AppSettings.Current.NavigationStyle = variant;
+        AppSettings.Save();
+        if (Window.GetWindow(this) is MainWindow window) window.ApplyNavigationPlacement();
+    }
+
     private static void FillCombo(ComboBox combo, List<string> items, string current)
     {
         combo.ItemsSource = new List<string>(items);
@@ -169,10 +195,19 @@ public partial class SettingsView : UserControl
         var on = ReducedMotionSwitch.IsChecked == true;
         AppSettings.Current.ReducedMotion = on;
         AppSettings.Save();
-        Fx.ReducedMotion = on;
+        Fx.DetectReducedMotion();
     }
 
     // ---------- Запуск ----------
+
+    private void OnCursorBackgroundToggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        var enabled = CursorBackgroundSwitch.IsChecked == true;
+        AppSettings.Current.CursorBackground = enabled;
+        AppSettings.Save();
+        Fx.CursorBackgroundEnabled = enabled;
+    }
 
     private void OnStartWithWindowsToggled(object sender, RoutedEventArgs e)
     {
@@ -332,12 +367,17 @@ public partial class SettingsView : UserControl
         s.CheckUpdatesOnLaunch = defaults.CheckUpdatesOnLaunch;
         s.Accent = defaults.Accent;
         s.ReducedMotion = defaults.ReducedMotion;
+        s.CursorBackground = defaults.CursorBackground;
+        s.NavigationPlacement = defaults.NavigationPlacement;
+        s.NavigationStyle = defaults.NavigationStyle;
 
         Autostart.Set(false);
         AppSettings.Save();
-        Fx.ReducedMotion = defaults.ReducedMotion;
+        Fx.DetectReducedMotion();
+        Fx.CursorBackgroundEnabled = defaults.CursorBackground;
 
         Quiet(LoadValues);
+        if (owner is MainWindow mainWindow) mainWindow.ApplyNavigationPlacement();
         _state.Notify("Настройки приложения сброшены", ToastKind.Success);
     }
 

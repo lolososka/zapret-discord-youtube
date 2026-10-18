@@ -18,7 +18,7 @@ public sealed class TrafficMonitor : ObservableObject
     public static TrafficMonitor Instance => _instance ??= new TrafficMonitor();
 
     private readonly DispatcherTimer _timer;
-    private readonly double[] _samples = new double[SampleCapacity];
+    private readonly PacketHistory _history = new(SampleCapacity);
     private readonly TrafficCounterSampler _counter = new();
     private long _prevStamp;
     private int _generation;
@@ -31,7 +31,8 @@ public sealed class TrafficMonitor : ObservableObject
     }
 
     /// <summary>Кольцевой буфер значений «пакетов/с», индекс 0 — самое старое.</summary>
-    public IReadOnlyList<double> Samples => _samples;
+    public IReadOnlyList<double> Samples => _history.Values;
+    public IReadOnlyList<PacketSample> SampleHistory => _history.Samples;
 
     private int? _winwsPid;
     public int? WinwsPid
@@ -101,7 +102,7 @@ public sealed class TrafficMonitor : ObservableObject
         get
         {
             double max = 1;
-            foreach (var s in _samples) if (s > max) max = s;
+            foreach (var s in _history.Values) if (s > max) max = s;
             return max;
         }
     }
@@ -115,7 +116,7 @@ public sealed class TrafficMonitor : ObservableObject
         _generation++;
         _prevStamp = 0;
         _counter.Reset();
-        Array.Clear(_samples);
+        _history.Clear();
         PacketsPerSecond = 0;
         BytesPerSecond = 0;
         TransferRatesText = "↓ 0 бит/с · ↑ 0 бит/с";
@@ -139,7 +140,7 @@ public sealed class TrafficMonitor : ObservableObject
             var snapshot = await Task.Run(Collect);
             if (snapshot is null || generation != _generation || !_timer.IsEnabled) return;
 
-            var (adapters, pid, memoryMb, stamp) = snapshot.Value;
+            var (adapters, pid, memoryMb, stamp, sampledAt) = snapshot.Value;
 
             WinwsPid = pid;
             WinwsMemoryMb = memoryMb;
@@ -151,7 +152,7 @@ public sealed class TrafficMonitor : ObservableObject
             BytesPerSecond = sample.ReceiveBytesPerSecond + sample.SendBytesPerSecond;
             TransferRatesText = $"↓ {FormatRate(sample.ReceiveBytesPerSecond)} · ↑ {FormatRate(sample.SendBytesPerSecond)}";
             SessionTrafficText = $"↓ {FormatBytes(_counter.TotalReceivedBytes)} · ↑ {FormatBytes(_counter.TotalSentBytes)}";
-            Push(PacketsPerSecond);
+            if(seconds>0)_history.Push(PacketsPerSecond,sampledAt);
             Sampled?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
@@ -164,7 +165,7 @@ public sealed class TrafficMonitor : ObservableObject
         }
     }
 
-    private static (IReadOnlyList<AdapterTrafficSnapshot> adapters, int? pid, double memoryMb, long stamp)? Collect()
+    private static (IReadOnlyList<AdapterTrafficSnapshot> adapters, int? pid, double memoryMb, long stamp, DateTimeOffset sampledAt)? Collect()
     {
         var adapters = new List<AdapterTrafficSnapshot>();
         try
@@ -219,7 +220,7 @@ public sealed class TrafficMonitor : ObservableObject
             // Процесс мог умереть между перечислением и чтением — не страшно.
         }
 
-        return (adapters, pid, memoryMb, Stopwatch.GetTimestamp());
+        return (adapters, pid, memoryMb, Stopwatch.GetTimestamp(),DateTimeOffset.Now);
     }
 
     private static string FormatRate(double bytesPerSecond)
@@ -238,9 +239,4 @@ public sealed class TrafficMonitor : ObservableObject
         return $"{bytes} Б";
     }
 
-    private void Push(double value)
-    {
-        Array.Copy(_samples, 1, _samples, 0, SampleCapacity - 1);
-        _samples[SampleCapacity - 1] = value;
-    }
 }

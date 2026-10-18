@@ -16,8 +16,13 @@ public sealed class AppSettings
     public bool MinimizeToTray { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
     public bool CheckUpdatesOnLaunch { get; set; } = true;
-    public string Accent { get; set; } = "Violet";
+    public string Accent { get; set; } = "Black";
     public bool ReducedMotion { get; set; }
+    public bool CursorBackground { get; set; } = true;
+    public string NavigationPlacement { get; set; } = "Left";
+    public string NavigationStyle { get; set; } = "List";
+    public bool ApplicationScopeEnabled { get; set; }
+    public string[] ScopeApplications { get; set; } = [];
 
     /// <summary>Поднимать обход заново, если winws.exe упал сам (до трёх попыток за 10 минут).</summary>
     public bool AutoRestartOnCrash { get; set; } = true;
@@ -57,7 +62,7 @@ public sealed class AppSettings
                     if (loaded is not null)
                     {
                         if (string.IsNullOrWhiteSpace(loaded.Accent))
-                            loaded.Accent = "Violet";
+                            loaded.Accent = "Black";
                         return loaded;
                     }
                 }
@@ -74,40 +79,19 @@ public sealed class AppSettings
     /// <summary>Сохраняет текущие настройки. Никогда не бросает исключений.</summary>
     public static void Save()
     {
-        AppSettings snapshot;
         lock (Sync)
-        {
-            _current ??= Load();
-            snapshot = _current;
-        }
-
-        try
-        {
-            var path = AppPaths.SettingsFile;
-            var dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            var json = JsonSerializer.Serialize(snapshot, JsonOptions);
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, json);
-
-            // запись во временный файл + замена, чтобы не потерять настройки при сбое
-            if (File.Exists(path))
-                File.Replace(tmp, path, null, true);
-            else
-                File.Move(tmp, path);
-        }
-        catch
         {
             try
             {
-                var fallback = AppPaths.SettingsFile;
-                File.WriteAllText(fallback, JsonSerializer.Serialize(snapshot, JsonOptions));
+                _current ??= Load();
+                // Serialize and commit under the same lock: concurrent saves cannot share a
+                // temporary file or commit an older snapshot after a newer one.
+                AtomicSettingsFile.Write(AppPaths.SettingsFile, JsonSerializer.Serialize(_current, JsonOptions));
             }
             catch
             {
-                // ignore
+                // Preserve the last intact file. A direct-write fallback would truncate it
+                // precisely when replacement failed because of sharing/access/disk errors.
             }
         }
     }

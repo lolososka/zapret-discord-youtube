@@ -25,10 +25,12 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Chip"
                                 Background="Transparent"
+                                BorderThickness="1" BorderBrush="Transparent"
                                 CornerRadius="{StaticResource Radius4}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource BrushFocusRing}" /></Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chip" Property="Background"
                                         Value="{StaticResource BrushSurfaceHover}" />

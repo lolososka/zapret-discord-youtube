@@ -34,8 +34,8 @@
 
     <CornerRadius x:Key="Radius0">0</CornerRadius>
     <CornerRadius x:Key="Radius4">4</CornerRadius>
-    <CornerRadius x:Key="Radius6">6</CornerRadius>
-    <CornerRadius x:Key="Radius8">8</CornerRadius>
+    <CornerRadius x:Key="Radius6">10</CornerRadius>
+    <CornerRadius x:Key="Radius8">14</CornerRadius>
     <CornerRadius x:Key="Radius12">12</CornerRadius>
     <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 

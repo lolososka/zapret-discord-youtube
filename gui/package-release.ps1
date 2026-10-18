@@ -14,7 +14,8 @@ param(
     [string]$UpstreamVersion,
     [Parameter(Mandatory)]
     [string]$UpstreamCommit,
-    [string]$ForkCommit
+    [string]$ForkCommit,
+    [switch]$LocalPreview
 )
 
 $ErrorActionPreference = 'Stop'
@@ -244,6 +245,21 @@ try {
         -Source (Join-Path $RepoRoot 'gui\THIRD_PARTY_NOTICES.md') `
         -Destination (Join-Path $packageRoot 'THIRD_PARTY_NOTICES.md')
 
+    $licensesRoot = Join-Path $packageRoot 'licenses'
+    [IO.Directory]::CreateDirectory($licensesRoot) | Out-Null
+    foreach ($licenseName in @('WPF-UI-LICENSE.md', 'WPF-UI-ThirdPartyNotices.txt', 'SvgSpinners-LICENSE.txt')) {
+        Copy-RequiredFile `
+            -Source (Join-Path $PublishDir ("licenses\" + $licenseName)) `
+            -Destination (Join-Path $licensesRoot $licenseName)
+    }
+    # Ship the optional engine's complete first-party sources, build/test scripts
+    # and its unmodified dependency notice with the exact bundled executable.
+    $scopeSource = Join-Path $packageRoot 'engine\scope'
+    [IO.Directory]::CreateDirectory($scopeSource) | Out-Null
+    foreach ($sourceName in @('scope.c','build.ps1','test_scope.c','test_wrapper.ps1','priority_probe.c','README.md','LICENSE','WinDivert-LICENSE.txt')) {
+        Copy-RequiredFile -Source (Join-Path $RepoRoot ('engine\scope\' + $sourceName)) -Destination $scopeSource
+    }
+
     $publishedExe = Join-Path $PublishDir 'ZapretGUI.exe'
     $publishedVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo(
         $publishedExe
@@ -270,11 +286,15 @@ Flowseal repository: https://github.com/Flowseal/zapret-discord-youtube
 "@
     Write-Utf8NoBom `
         -Path (Join-Path $packageRoot 'BUILD_INFO.txt') `
-        -Value ($buildInfo.Trim() + "`n")
+        -Value ($buildInfo.Trim() + "`n" + $(if ($LocalPreview) { "Source state: uncommitted local preview; Fork source commit is the base only.`n" } else { '' }))
 
     $requiredPackageFiles = @(
         'ZapretGUI.exe',
         'bin\winws.exe',
+        'bin\zapret-scope.exe',
+        'engine\scope\scope.c',
+        'engine\scope\LICENSE',
+        'engine\scope\WinDivert-LICENSE.txt',
         'bin\WinDivert.dll',
         'bin\WinDivert64.sys',
         'service.bat',
@@ -282,6 +302,9 @@ Flowseal repository: https://github.com/Flowseal/zapret-discord-youtube
         'LICENSE.txt',
         'LICENSE-GUI.txt',
         'THIRD_PARTY_NOTICES.md',
+        'licenses\WPF-UI-LICENSE.md',
+        'licenses\WPF-UI-ThirdPartyNotices.txt',
+        'licenses\SvgSpinners-LICENSE.txt',
         'BUILD_INFO.txt'
     )
     foreach ($relativePath in $requiredPackageFiles) {
@@ -521,12 +544,27 @@ Flowseal repository: https://github.com/Flowseal/zapret-discord-youtube
 
 ### Что изменилось
 
-- Исправлена ошибка «DeleteFile: код 5» при обновлении с загруженным WinDivert.
-- Одинаковый драйвер сохраняется после проверки SHA-256, без его выгрузки и удаления.
-- Изменённый занятый драйвер обнаруживается до замены остальных файлов программы.
-- Повторная попытка установки не теряет состояние остановленной собственной службы.
+- Новый минималистичный интерфейс: чёрная тема, белый график, плавные переключатели и адаптация к размеру окна.
+- Три варианта боковой панели; навигацию можно расположить слева, сверху или справа. Значки Z следуют выбранному акценту.
+- Компактная главная панель и интерактивный график с временем фактического замера, значением пакетов/с и управлением с клавиатуры.
+- Мини-панель по одному щелчку по значку в трее: включение обхода, статус, стратегия и скорость. Двойной щелчок открывает основное окно.
+- Выбор приложений для обхода: запущенный процесс или файл .exe, настоящие значки и быстрый доступ к выбору с главной панели.
+- Собственный модуль zapret-scope направляет в исходный winws только трафик с подтверждённым владельцем. По умолчанию остаётся режим всех приложений.
+- Стратегии и автоподбор собраны в одном разделе; упрощены диагностика и настройка Telegram.
+- Нативный интерактивный фон без WebView, ограничения количества точек и частоты кадров; анимации останавливаются в покое и неактивном окне.
+- Отдельное окно обновления с загрузкой, проверкой пакета, отменой и повторной попыткой после ошибки.
+- Раздел «Приватность»: защищённый DNS Windows, политика WebRTC Chrome и локальные данные DPAPI.
+- Атомарное сохранение настроек, сохранение пользовательских списков и исправление ошибки закрытия окна из трея.
+- Установщик сохраняет идентичный загруженный драйвер WinDivert, не удаляя общий драйвер и не назначая скрытую замену после перезагрузки.
 
-«Мастер сети», подбор под YouTube/Discord и локальные профили из версии 1.16.0 остаются доступны.
+Режим отдельных приложений не используется службой и автоподбором. Пакеты с неизвестным
+или неоднозначным владельцем проходят без обработки; это не средство изоляции или анонимности.
+Исходники модуля и ограничения включены в portable ZIP: `engine/scope/README.md`.
+
+Настройки приватности не создают VPN и не меняют внешний IP. Системные изменения требуют
+отдельного подтверждения; ограничения и восстановление описаны в `gui/README.md` исходников.
+
+Подбор под YouTube/Discord и локальные профили из версии 1.16.0 остаются доступны внутри «Стратегий».
 
 HTTP-проверки оценивают доступность адресов. Воспроизведение видео и голос Discord проверяются в самих приложениях.
 
@@ -555,6 +593,9 @@ HTTP-проверки оценивают доступность адресов. 
     $releaseNotes = $releaseNotes.Replace('__UPSTREAM_VERSION__', $UpstreamVersion)
     $releaseNotes = $releaseNotes.Replace('__UPSTREAM_COMMIT__', $UpstreamCommit)
     $releaseNotes = $releaseNotes.Replace('__FORK_COMMIT__', $ForkCommit)
+    if ($LocalPreview) {
+        $releaseNotes = "> Локальная неопубликованная сборка. Fork commit указывает базу, а не незакоммиченные изменения.`n`n" + $releaseNotes
+    }
     Write-Utf8NoBom -Path $notesPath -Value ($releaseNotes.Trim() + "`n")
 
     $metadata = [ordered]@{
@@ -566,6 +607,7 @@ HTTP-проверки оценивают доступность адресов. 
         ForkCommit = $ForkCommit
         PackageRoot = $packageRootName
         FileCount = $sourceFiles.Count
+        LocalPreview = [bool]$LocalPreview
         ZipName = $zipName
         ZipPath = $zipPath
         ZipSha256 = $zipHash
@@ -591,7 +633,14 @@ HTTP-проверки оценивают доступность адресов. 
 finally {
     foreach ($temporaryRoot in @($stagingRoot, $verifyRoot)) {
         if (Test-Path -LiteralPath $temporaryRoot -PathType Container) {
-            Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
+            $resolvedReleaseTemp = (Resolve-Path -LiteralPath $temporaryRoot).Path
+            $releaseOutputPrefix = [IO.Path]::GetFullPath($OutputDir).TrimEnd('\') + '\'
+            $releaseTempName = [IO.Path]::GetFileName($resolvedReleaseTemp)
+            if (-not $resolvedReleaseTemp.StartsWith($releaseOutputPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+                $releaseTempName -notmatch '^(staging|verify)-[0-9a-f]{32}$') {
+                throw "Refusing to clean a release path outside its temporary output directories: $resolvedReleaseTemp"
+            }
+            Remove-Item -LiteralPath $resolvedReleaseTemp -Recurse -Force
         }
     }
 }

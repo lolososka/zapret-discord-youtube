@@ -197,8 +197,13 @@ public sealed class TrayIconService : IDisposable
 
     private System.Drawing.Icon? _fallbackIcon;
     private bool _disposed;
+    private TrayState _lastState;
+    private string _lastStrategy = string.Empty;
+    private readonly System.Windows.Threading.DispatcherTimer _singleClick;
+    private long _lastDoubleClick;
 
     public event EventHandler? ShowRequested;
+    public event EventHandler? MiniPanelRequested;
     public event EventHandler? StartRequested;
     public event EventHandler? StopRequested;
     public event EventHandler? ExitRequested;
@@ -206,6 +211,9 @@ public sealed class TrayIconService : IDisposable
     public TrayIconService(Window owner)
     {
         _owner = owner;
+        _singleClick=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background,owner.Dispatcher)
+        { Interval=TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime) };
+        _singleClick.Tick+=(_,_)=> { _singleClick.Stop();if(!_disposed)MiniPanelRequested?.Invoke(this,EventArgs.Empty); };
 
         _stateItem = new System.Windows.Forms.ToolStripMenuItem("Обход остановлен") { Enabled = false };
 
@@ -222,9 +230,13 @@ public sealed class TrayIconService : IDisposable
         _exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
         var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Opening+=(_,_)=>_singleClick.Stop();
         menu.Items.Add(_stateItem);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(_openItem);
+        var miniItem=new System.Windows.Forms.ToolStripMenuItem("Мини-панель");
+        miniItem.Click+=(_,_)=>MiniPanelRequested?.Invoke(this,EventArgs.Empty);
+        menu.Items.Add(miniItem);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(_startItem);
         menu.Items.Add(_stopItem);
@@ -238,9 +250,16 @@ public sealed class TrayIconService : IDisposable
             Visible = true,
             ContextMenuStrip = menu
         };
-        _icon.DoubleClick += (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty);
+        _icon.MouseClick+=(_,e)=>
+        {
+            if(e.Button!=System.Windows.Forms.MouseButtons.Left||Environment.TickCount64-_lastDoubleClick<System.Windows.Forms.SystemInformation.DoubleClickTime)return;
+            _singleClick.Stop();_singleClick.Start();
+        };
+        _icon.DoubleClick += (_, _) =>
+        { _lastDoubleClick=Environment.TickCount64;_singleClick.Stop();ShowRequested?.Invoke(this, EventArgs.Empty); };
 
         SetState(TrayState.Stopped, string.Empty);
+        Themes.AccentManager.Changed += OnAccentChanged;
     }
 
     /// <summary>Старая перегрузка: сохранена, чтобы не ломать существующие вызовы.</summary>
@@ -251,6 +270,7 @@ public sealed class TrayIconService : IDisposable
     public void SetState(TrayState state, string strategyName)
     {
         if (_disposed) return;
+        _lastState = state; _lastStrategy = strategyName;
 
         try
         {
@@ -289,6 +309,9 @@ public sealed class TrayIconService : IDisposable
             // подсказка в трее не стоит падения приложения
         }
     }
+
+    private void OnAccentChanged(object? sender, EventArgs e) => SetState(_lastState,_lastStrategy);
+    public void CancelMiniPanelRequest()=>_singleClick.Stop();
 
     public void Notify(string title, string message)
     {
@@ -362,7 +385,7 @@ public sealed class TrayIconService : IDisposable
         TrayState.Starting => PlateStarting,
         TrayState.Running => AccentColor(),
         TrayState.Failed => PlateFailed,
-        _ => PlateStopped,
+        _ => AccentColor(),
     };
 
     private static System.Drawing.Color AccentColor()
@@ -499,6 +522,8 @@ public sealed class TrayIconService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _singleClick.Stop();
+        Themes.AccentManager.Changed -= OnAccentChanged;
 
         try
         {

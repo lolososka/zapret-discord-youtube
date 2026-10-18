@@ -30,6 +30,7 @@ public partial class StrategiesView : UserControl, INotifyPropertyChanged
     // Защита от рикошета: программная установка SelectedItem не должна переписывать AppState.
     private bool _syncing;
     private Storyboard? _modalSb;
+    private ConnectionAssistantView? _assistantView;
 
     private string _subtitle = string.Empty;
     private bool _isEmpty;
@@ -43,6 +44,20 @@ public partial class StrategiesView : UserControl, INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public void ShowAutoPick()
+    {
+        _assistantView ??= new ConnectionAssistantView();
+        AutoPickHost.Content = _assistantView;
+        ListContent.Visibility = Visibility.Collapsed;
+        AutoPickPanel.Visibility = Visibility.Visible;
+    }
+    private void OnAutoPickClick(object sender,RoutedEventArgs e) => ShowAutoPick();
+    private void OnBackToListClick(object sender,RoutedEventArgs e)
+    {
+        AutoPickPanel.Visibility = Visibility.Collapsed;
+        AutoPickHost.Content = null;
+        ListContent.Visibility = Visibility.Visible;
+    }
 
     /// <summary>«22 профиля · выбран General ALT 4» — считается по реальным данным.</summary>
     public string Subtitle

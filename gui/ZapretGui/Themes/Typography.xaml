@@ -12,14 +12,14 @@
     <!-- ==================== Гарнитуры ==================== -->
 
     <!-- Системные гарнитуры Windows не требуют поставки стороннего файла шрифта. -->
-    <FontFamily x:Key="FontBrand">Segoe UI Variable Display, Segoe UI, Arial</FontFamily>
-    <FontFamily x:Key="FontDisplay">Segoe UI Variable Display, Segoe UI, Arial</FontFamily>
-    <FontFamily x:Key="FontUI">Segoe UI Variable Text, Segoe UI, Arial</FontFamily>
+    <FontFamily x:Key="FontBrand">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="FontDisplay">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="FontUI">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="FontMono">Consolas, Cascadia Mono, Courier New</FontFamily>
 
     <!-- ==================== Кегли ==================== -->
 
-    <sys:Double x:Key="FontSizePageTitle">26</sys:Double>
+    <sys:Double x:Key="FontSizePageTitle">30</sys:Double>
     <sys:Double x:Key="FontSizePageSubtitle">12.5</sys:Double>
     <sys:Double x:Key="FontSizeSectionTitle">15</sys:Double>
     <sys:Double x:Key="FontSizeMicro">11</sys:Double>
@@ -37,7 +37,7 @@
         <Setter Property="FontSize" Value="{StaticResource FontSizePageTitle}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
-        <Setter Property="LineHeight" Value="32" />
+        <Setter Property="LineHeight" Value="36" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
         <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />

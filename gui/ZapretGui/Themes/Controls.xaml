@@ -13,6 +13,7 @@
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:ZapretGui.Controls"
                     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
 
     <!-- ==================================================================
@@ -22,7 +23,7 @@
     <!-- E1: крупная панель / группа настроек. -->
     <Style x:Key="CardStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource BrushSurfaceRaised}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineWeak}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineStrong}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
         <Setter Property="Padding" Value="{StaticResource PanelPadding}" />
@@ -47,7 +48,7 @@
     <!-- E1: метрическая плитка. -->
     <Style x:Key="TileStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource BrushSurfaceRaised}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineWeak}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineStrong}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
         <Setter Property="Padding" Value="{StaticResource CardPadding}" />
@@ -127,6 +128,7 @@
          ================================================================== -->
 
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+        <Setter Property="ctl:Fx.PressScale" Value="True" />
         <Setter Property="Height" Value="32" />
         <Setter Property="MinWidth" Value="96" />
         <Setter Property="Padding" Value="16,0" />
@@ -261,6 +263,7 @@
     </Style>
 
     <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+        <Setter Property="ctl:Fx.PressScale" Value="True" />
         <Setter Property="Height" Value="32" />
         <Setter Property="MinWidth" Value="96" />
         <Setter Property="Padding" Value="16,0" />
@@ -401,6 +404,7 @@
     </Style>
 
     <Style x:Key="GhostButtonStyle" TargetType="Button">
+        <Setter Property="ctl:Fx.PressScale" Value="True" />
         <Setter Property="Height" Value="32" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
@@ -665,6 +669,7 @@
 
     <!-- Квадратная кнопка-иконка 28×28: содержимое — Path со стилем IconSmallStyle. -->
     <Style x:Key="IconButtonStyle" TargetType="Button">
+        <Setter Property="ctl:Fx.PressScale" Value="True" />
         <Setter Property="Width" Value="28" />
         <Setter Property="Height" Value="28" />
         <Setter Property="Padding" Value="0" />
@@ -1104,8 +1109,8 @@
          ================================================================== -->
 
     <Style x:Key="NavItemStyle" TargetType="RadioButton">
-        <Setter Property="Height" Value="40" />
-        <Setter Property="Margin" Value="8,0,8,4" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Margin" Value="12,3,12,3" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -1137,7 +1142,7 @@
                                 Opacity="0" />
 
                         <StackPanel Orientation="Horizontal" Margin="12,0" VerticalAlignment="Center">
-                            <Grid Width="18" Height="18" VerticalAlignment="Center">
+                            <Grid Width="18" Height="18" VerticalAlignment="Center" ctl:IconInteraction.Motion="Lift">
                                 <Path x:Name="IconStroke"
                                       Data="{TemplateBinding Tag}"
                                       Width="18" Height="18"
@@ -1790,6 +1795,8 @@
                     <Grid>
                         <ToggleButton x:Name="ToggleHost"
                                       Focusable="False"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                       ClickMode="Press"
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                             <ToggleButton.Template>
@@ -1835,6 +1842,10 @@
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
 
+                        <Border x:Name="ComboFocusRing" CornerRadius="10" BorderThickness="1.5"
+                                BorderBrush="{StaticResource BrushTextPrimary}" Opacity="0"
+                                IsHitTestVisible="False" />
+
                         <Popup x:Name="PART_Popup"
                                IsOpen="{TemplateBinding IsDropDownOpen}"
                                Placement="Bottom"
@@ -1863,6 +1874,9 @@
                     </Grid>
 
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="ComboFocusRing" Property="Opacity" Value="1" />
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{StaticResource BrushTextDisabled}" />
                             <Setter Property="Cursor" Value="Arrow" />

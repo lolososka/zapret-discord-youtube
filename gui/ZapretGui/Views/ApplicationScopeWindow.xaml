@@ -1,0 +1,42 @@
+<Window x:Class="ZapretGui.Views.ApplicationScopeWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ctl="clr-namespace:ZapretGui.Controls"
+ Title="Приложения · Zapret" Icon="{DynamicResource BrandIcon}" Width="660" Height="680" MinWidth="520" MinHeight="440"
+ WindowStartupLocation="CenterOwner" Background="{StaticResource BrushBgBase}" Foreground="{StaticResource BrushTextPrimary}"
+ FontFamily="{StaticResource FontUI}" UseLayoutRounding="True" ShowInTaskbar="False">
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+  <TextBlock Text="Приложения" FontSize="26" Margin="0,0,0,20" />
+  <WrapPanel Grid.Row="1" Margin="0,0,0,20">
+   <RadioButton x:Name="AllRadio" GroupName="ScopeMode" Content="Все приложения" Style="{StaticResource ChipToggleStyle}" Margin="0,0,10,0" />
+   <RadioButton x:Name="SelectedRadio" GroupName="ScopeMode" Content="Только выбранные" Style="{StaticResource ChipToggleStyle}" />
+  </WrapPanel>
+  <DockPanel Grid.Row="2" Margin="0,0,0,12">
+   <Button Content="Добавить .exe" DockPanel.Dock="Right" Click="OnAddFile" Style="{StaticResource SecondaryButtonStyle}" Margin="12,0,0,0" />
+   <TextBox x:Name="Search" Tag="Найти программу" Style="{StaticResource ModernTextBoxStyle}" TextChanged="OnSearch" AutomationProperties.Name="Поиск приложения" />
+  </DockPanel>
+  <ListBox x:Name="Applications" Grid.Row="3" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+   <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+   <ListBox.ItemTemplate><DataTemplate>
+    <Border Padding="2,12" BorderBrush="{StaticResource BrushHairlineWeak}" BorderThickness="0,0,0,1">
+     <CheckBox IsChecked="{Binding Selected,Mode=TwoWay}" Click="OnApplicationClick" VerticalContentAlignment="Center" ToolTip="{Binding Path}">
+      <Grid Margin="8,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <ctl:ExecutableIcon ExecutablePath="{Binding Path}" Width="28" Height="28" Margin="0,0,12,0"/>
+       <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" Foreground="{StaticResource BrushTextPrimary}" FontSize="14" />
+        <TextBlock Text="{Binding Path}" Foreground="{StaticResource BrushTextTertiary}" FontSize="11" MaxWidth="390" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+       </StackPanel>
+      </Grid>
+     </CheckBox>
+    </Border>
+   </DataTemplate></ListBox.ItemTemplate>
+  </ListBox>
+  <StackPanel Grid.Row="4" Margin="0,14,0,12">
+   <TextBlock x:Name="Status" Foreground="{StaticResource BrushTextTertiary}" Text="Загрузка запущенных программ…" TextWrapping="Wrap" />
+   <TextBlock Text="Автоподбор стратегий: режим «Все приложения»." Foreground="{StaticResource BrushTextTertiary}" FontSize="11" Margin="0,8,0,0" />
+   <TextBlock x:Name="Error" Foreground="{StaticResource BrushDanger}" TextWrapping="Wrap" Margin="0,6,0,0" />
+  </StackPanel>
+  <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button Content="Отмена" Click="OnCancel" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" />
+   <Button Content="Применить" Click="OnApply" Style="{StaticResource PrimaryButtonStyle}" IsDefault="True" />
+  </StackPanel>
+ </Grid>
+</Window>

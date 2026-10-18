@@ -3,7 +3,7 @@ using System.Windows.Media;
 
 namespace ZapretGui.Themes;
 
-/// <summary>Один из пяти акцентов §2 «Selectable accent gradients».</summary>
+/// <summary>Monochrome black and the existing optional color accents, always flat.</summary>
 public sealed record AccentPreset(string Name, string Title, string Start, string Mid, string End);
 
 /// <summary>
@@ -14,10 +14,11 @@ public sealed record AccentPreset(string Name, string Title, string Start, strin
 /// </summary>
 public static class AccentManager
 {
-    private const string DefaultName = "Cyan";
+    private const string DefaultName = "Black";
 
     public static IReadOnlyList<AccentPreset> Presets { get; } = new[]
     {
+        new AccentPreset("Black",   "Чёрный",   "#FFF2F2F2", "#FFF2F2F2", "#FFF2F2F2"),
         new AccentPreset("Cyan",    "Циан",      "#FF26E0F2", "#FF29C4FA", "#FF2FA8FF"),
         new AccentPreset("Violet",  "Фиолетовый", "#FF6E5CFF", "#FF8B57FF", "#FFA855F7"),
         new AccentPreset("Emerald", "Изумруд",   "#FF35E8A6", "#FF23D3A2", "#FF14B8A6"),
@@ -26,6 +27,7 @@ public static class AccentManager
     };
 
     public static string CurrentName { get; private set; } = DefaultName;
+    public static event EventHandler? Changed;
 
     public static void Apply(string name)
     {
@@ -38,19 +40,18 @@ public static class AccentManager
 
         try
         {
-            var start = Parse(preset.Start, Color.FromRgb(0x26, 0xE0, 0xF2));
             var mid = Parse(preset.Mid, Color.FromRgb(0x29, 0xC4, 0xFA));
-            var end = Parse(preset.End, Color.FromRgb(0x2F, 0xA8, 0xFF));
 
             var res = app.Resources;
+            Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(mid, Wpf.Ui.Appearance.ApplicationTheme.Dark);
 
-            res["ColorAccentStart"] = start;
+            res["ColorAccentStart"] = mid;
             res["ColorAccentMid"] = mid;
-            res["ColorAccentEnd"] = end;
+            res["ColorAccentEnd"] = mid;
 
-            res["BrushAccentStart"] = Brush(start);
+            res["BrushAccentStart"] = Brush(mid);
             res["BrushAccentMid"] = Brush(mid);
-            res["BrushAccentEnd"] = Brush(end);
+            res["BrushAccentEnd"] = Brush(mid);
 
             // §2: Glow = Mid @8C, Wash = Mid @1A, Dim = Mid @52
             res["BrushAccentGlow"] = Brush(WithAlpha(mid, 0x8C));
@@ -59,11 +60,11 @@ public static class AccentManager
 
             res["BrushStateRunning"] = Brush(mid);
 
-            res["BrushAccentGradient"] = Gradient(new Point(0, 0), new Point(1, 1),
-                (0.0, start), (0.5, mid), (1.0, end));
-
-            res["BrushNavIndicator"] = Gradient(new Point(0, 0), new Point(0, 1),
-                (0.0, start), (1.0, end));
+            // Preserve resource keys used by existing views, without a gradient fill.
+            res["BrushAccentGradient"] = Brush(mid);
+            res["BrushNavIndicator"] = Brush(mid);
+            res["BrandIcon"] = Core.BrandIconFactory.Create(mid);
+            Changed?.Invoke(null, EventArgs.Empty);
         }
         catch
         {
@@ -106,12 +107,4 @@ public static class AccentManager
         return brush;
     }
 
-    private static LinearGradientBrush Gradient(Point from, Point to, params (double Offset, Color Color)[] stops)
-    {
-        var brush = new LinearGradientBrush { StartPoint = from, EndPoint = to };
-        foreach (var (offset, color) in stops)
-            brush.GradientStops.Add(new GradientStop(color, offset));
-        brush.Freeze();
-        return brush;
-    }
 }

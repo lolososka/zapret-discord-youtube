@@ -37,7 +37,35 @@ internal static class Program
             {
                 _checks += ConnectionProfilesSmoke.Run();
             }
-            else if (args.Length == 0)
+            else if (args is ["--privacy-browser"])
+            {
+                _checks += PrivacyBrowserSmoke.Run();
+            }
+            else if (args is ["--privacy-local"])
+            {
+                _checks += LocalPrivacySmoke.Run();
+            }
+            else if (args is ["--privacy-dns"])
+            {
+                _checks += await PrivacyDnsSmoke.RunAsync();
+            }
+            else if (args is ["--privacy-dns-inspect"])
+            {
+                await PrivacyDnsSmoke.InspectReadOnlyAsync();
+            }
+            else if (args is ["--privacy-ui"])
+            {
+                _checks += await PrivacyViewModelSmoke.RunAsync();
+            }
+            else if (args is ["--update-prompt"])
+            {
+                _checks += await UpdatePromptSmoke.RunAsync();
+            }
+            else if (args is ["--window-close"])
+            {
+                _checks += await WindowCloseSmoke.RunAsync();
+            }
+            else if (args.Length == 0 || args is ["--isolated"])
             {
                 RunVersionPolicySmoke();
                 _checks += TrafficCounterSmoke.Run();
@@ -48,13 +76,25 @@ internal static class Program
                 RunStrategyHistorySmoke();
                 _checks += ConnectionAssessmentSmoke.Run();
                 _checks += ConnectionProfilesSmoke.Run();
+                _checks += PrivacyBrowserSmoke.Run();
+                _checks += LocalPrivacySmoke.Run();
+                _checks += await PrivacyDnsSmoke.RunAsync();
+                _checks += await PrivacyViewModelSmoke.RunAsync();
+                _checks += await UpdatePromptSmoke.RunAsync();
                 await RunManifestSmokeAsync();
-                await RunSupportBundleSmokeAsync();
+                _checks += CursorRevealSmoke.Run();
+                _checks += await WindowCloseSmoke.RunAsync();
+                _checks += await SettingsFileSmoke.RunAsync();
+                _checks += ApplicationScopeSmoke.Run();
+                _checks += UiPolishSmoke.Run();
+                // The existing support integration initializes production singletons. Local
+                // isolated runs avoid it; clean CI still exercises the complete default suite.
+                if (args.Length == 0) await RunSupportBundleSmokeAsync();
             }
             else
             {
                 throw new ArgumentException(
-                    "Usage: ZapretGui.Smoke [--package <zip> <gui> <upstream> <tag>]");
+                    "Usage: ZapretGui.Smoke [--isolated | --privacy-local | --privacy-browser | --privacy-dns | --privacy-dns-inspect | --privacy-ui | --package <zip> <gui> <upstream> <tag>]");
             }
 
             Console.WriteLine($"Smoke checks passed: {_checks}");
@@ -197,6 +237,11 @@ internal static class Program
 
     private static void RunStrategyParserSmoke()
     {
+        Check(new AppSettings().NavigationPlacement == "Left", "Old preference files must retain left navigation by default.");
+        Check(new Strategy { RawCommandLine = "--dpi-desync=fake,multisplit --new --dpi-desync=fake,multisplit --new --dpi-desync=syndata" }.PacketSummary == "fake,multisplit · syndata",
+            "Compact strategy descriptions must reflect and deduplicate the actual packet configuration.");
+        Check(new Strategy { RawCommandLine = "--hostcase" }.PacketSummary == "Своя конфигурация",
+            "Profiles without desync mode must not invent a packet transformation.");
         var directory = CreateTemporaryDirectory();
         try
         {

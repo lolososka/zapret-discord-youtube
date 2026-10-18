@@ -51,7 +51,7 @@ public sealed partial class AppState : ObservableObject
             () => CanApplySelectedStrategy);
         InstallServiceCommand = new AsyncRelayCommand(
             () => RunBypassOperationAsync(InstallServiceAsync),
-            () => CanStartBypassOperation && SelectedStrategy is not null);
+            () => CanStartBypassOperation && SelectedStrategy is not null && !IsApplicationScoped);
         RemoveServiceCommand = new AsyncRelayCommand(
             () => RunBypassOperationAsync(RemoveServiceAsync),
             () => CanStartBypassOperation);
@@ -73,7 +73,7 @@ public sealed partial class AppState : ObservableObject
 
         AutoPickCommand = new AsyncRelayCommand(
             () => RunBypassOperationAsync(AutoPickAsync),
-            () => CanStartBypassOperation && !Tester.IsRunning && Strategies.Count > 0);
+            () => CanStartBypassOperation && !Tester.IsRunning && Strategies.Count > 0 && !IsApplicationScoped);
         CancelAutoPickCommand = new RelayCommand(() => Tester.Cancel(), () => Tester.IsRunning);
 
         Tester.PropertyChanged += (_, e) =>
@@ -129,12 +129,29 @@ public sealed partial class AppState : ObservableObject
 
     public string SelectedStrategyName => SelectedStrategy?.DisplayName ?? "Стратегия не выбрана";
     public string SelectedStrategySummary => SelectedStrategy?.Summary ?? "Откройте «Стратегии» и выберите вариант обхода";
+    public bool IsApplicationScoped => AppSettings.Current.ApplicationScopeEnabled;
+    public bool CanChangeApplicationScope => CanStartBypassOperation && !IsBusy && !IsProbing
+        && !Tester.IsRunning && !(IsRunning && _bypass.ActiveStrategy is null)
+        && ServiceState is not (ServiceState.Running or ServiceState.Pending or ServiceState.Unknown);
+    public string ApplicationScopeText => IsApplicationScoped ? $"Выбранные приложения: {AppSettings.Current.ScopeApplications?.Length ?? 0}" : "Все приложения";
+    public IReadOnlyList<ApplicationBadge> SelectedApplicationBadges => !IsApplicationScoped ? [] :
+        (AppSettings.Current.ScopeApplications??[]).Take(3).Select(path=>new ApplicationBadge(path)).ToArray();
+    public string AdditionalApplicationsText => !IsApplicationScoped || (AppSettings.Current.ScopeApplications?.Length??0)<=3 ? "" :
+        "+"+(AppSettings.Current.ScopeApplications!.Length-3);
+    public void NotifyApplicationScopeChanged()
+    {
+        RaiseMany(nameof(IsApplicationScoped),nameof(ApplicationScopeText),nameof(SelectedApplicationBadges),nameof(AdditionalApplicationsText),nameof(IsSelectedStrategyActive),nameof(CanApplySelectedStrategy),nameof(StrategyActionText));
+        RaiseBypassOperationCanExecuteChanged();
+    }
+    public Task ApplyApplicationScopeAsync()
+        => IsRunning ? RunBypassOperationAsync(ApplySelectedStrategyAsync) : Task.CompletedTask;
 
     /// <summary>Выбрана именно та конфигурация, которой сейчас владеет GUI.</summary>
     public bool IsSelectedStrategyActive =>
         IsRunning
         && SameStrategy(SelectedStrategy, _bypass.ActiveStrategy)
-        && GameFilter == _bypass.ActiveGameFilterMode;
+        && GameFilter == _bypass.ActiveGameFilterMode
+        && _bypass.ApplicationScopeMatchesSettings;
 
     public bool CanApplySelectedStrategy =>
         SelectedStrategy is not null
@@ -358,6 +375,7 @@ public sealed partial class AppState : ObservableObject
             if (!Set(ref _isProbing, value)) return;
             Raise(nameof(ProbeActionText));
             Raise(nameof(ProbeEmptyText));
+            Raise(nameof(CanChangeApplicationScope));
             RunProbesCommand.RaiseCanExecuteChanged();
             _assistant?.RefreshActions();
         }
@@ -484,6 +502,7 @@ public sealed partial class AppState : ObservableObject
 
     private void RaiseBypassOperationCanExecuteChanged()
     {
+        Raise(nameof(CanChangeApplicationScope));
         ToggleBypassCommand.RaiseCanExecuteChanged();
         ApplySelectedStrategyCommand.RaiseCanExecuteChanged();
         InstallServiceCommand.RaiseCanExecuteChanged();
@@ -1083,7 +1102,7 @@ public sealed partial class AppState : ObservableObject
             previousMode = _bypass.ActiveGameFilterMode;
         }
 
-        if (wasRunning && SameStrategy(target, previous) && GameFilter == previousMode)
+        if (wasRunning && SameStrategy(target, previous) && GameFilter == previousMode && _bypass.ApplicationScopeMatchesSettings)
         {
             Notify($"«{target.DisplayName}» уже запущена", ToastKind.Info);
             return;
@@ -1185,7 +1204,7 @@ public sealed partial class AppState : ObservableObject
             if (restored)
             {
                 Notify(sameProfile
-                        ? "Новые параметры не применились — прежняя конфигурация восстановлена"
+                        ? "Стратегия повторно запущена с текущими параметрами"
                         : $"«{target.DisplayName}» не запустилась — восстановлена «{fallback.DisplayName}»",
                        ToastKind.Warning);
                 return;
@@ -1254,6 +1273,11 @@ public sealed partial class AppState : ObservableObject
     private async Task InstallServiceAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (IsApplicationScoped)
+        {
+            Notify("Для службы выберите «Все приложения». Выбор приложений работает при запуске из программы.", ToastKind.Warning);
+            return;
+        }
         var target = SelectedStrategy;
         if (target is null) return;
         var mode = GameFilter;

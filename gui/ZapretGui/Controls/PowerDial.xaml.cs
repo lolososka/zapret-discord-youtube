@@ -21,15 +21,18 @@ public enum DialState
 /// </summary>
 public partial class PowerDial : System.Windows.Controls.UserControl
 {
+    public static readonly DependencyProperty ShowDetailsProperty=DependencyProperty.Register(nameof(ShowDetails),typeof(bool),typeof(PowerDial),new PropertyMetadata(true,(d,e)=>
+    { var dial=(PowerDial)d;if(dial.Details is not null)dial.Details.Visibility=(bool)e.NewValue?Visibility.Visible:Visibility.Collapsed; }));
+    public bool ShowDetails { get=>(bool)GetValue(ShowDetailsProperty);set=>SetValue(ShowDetailsProperty,value); }
     private const double PoolRunningOpacity = 0.46;
     private const double MaskArmedRadius = 0.62;
 
     private static readonly Color ColorGlyphStopped = Color.FromRgb(0x6E, 0x7A, 0x85);
     private static readonly Color ColorGlyphDanger = Color.FromRgb(0xFF, 0x5F, 0x6D);
     private static readonly Color ColorGlyphDisabled = Color.FromRgb(0x3E, 0x47, 0x53);
-    private static readonly Color ColorFaceIdle = Color.FromRgb(0x14, 0x19, 0x22);
-    private static readonly Color ColorFacePressed = Color.FromRgb(0x0E, 0x12, 0x18);
-    private static readonly Color ColorFaceRunningBase = Color.FromRgb(0x10, 0x18, 0x20);
+    private static readonly Color ColorFaceIdle = Color.FromRgb(0x13, 0x13, 0x13);
+    private static readonly Color ColorFacePressed = Color.FromRgb(0x0E, 0x0E, 0x0E);
+    private static readonly Color ColorFaceRunningBase = Color.FromRgb(0x16, 0x16, 0x16);
     private static readonly Color ColorTickIdle = Color.FromRgb(0x26, 0x2D, 0x37);
 
     private static readonly Color FallbackAccentStart = Color.FromRgb(0x26, 0xE0, 0xF2);
@@ -125,6 +128,16 @@ public partial class PowerDial : System.Windows.Controls.UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        Fx.MotionPreferenceChanged -= OnMotionPreferenceChanged;
+        Fx.MotionPreferenceChanged += OnMotionPreferenceChanged;
+        _observedWindow = Window.GetWindow(this);
+        if (_observedWindow is not null)
+        {
+            _observedWindow.Activated -= OnWindowActivity;
+            _observedWindow.Deactivated -= OnWindowActivity;
+            _observedWindow.Activated += OnWindowActivity;
+            _observedWindow.Deactivated += OnWindowActivity;
+        }
         if (!_ready)
         {
             IdleTicks.Fill = TickBrush(ColorTickIdle);
@@ -138,7 +151,31 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         if (State == DialState.Running) StartRunLoops();
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) => StopEverything();
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        Fx.MotionPreferenceChanged -= OnMotionPreferenceChanged;
+        if (_observedWindow is not null)
+        {
+            _observedWindow.Activated -= OnWindowActivity;
+            _observedWindow.Deactivated -= OnWindowActivity;
+        }
+        _observedWindow = null;
+        StopEverything();
+    }
+
+    private Window? _observedWindow;
+    private void OnWindowActivity(object? sender, EventArgs e)
+    {
+        if (_observedWindow?.IsActive == false) StopEverything();
+        else if (_ready) { ApplyStatic(State); if (State == DialState.Running) StartRunLoops(); }
+    }
+
+    private void OnMotionPreferenceChanged(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => OnMotionPreferenceChanged(null, EventArgs.Empty))); return; }
+        StopEverything();
+        if (_ready) { ApplyStatic(State); if (State == DialState.Running) StartRunLoops(); }
+    }
 
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
@@ -243,12 +280,12 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         var sb = NewStoryboard();
         Track(sb, Anim(DialScale.ScaleX, 0.968, 70, EaseQuadOut), DialScale, ScaleTransform.ScaleXProperty);
         Track(sb, Anim(DialScale.ScaleY, 0.968, 70, EaseQuadOut), DialScale, ScaleTransform.ScaleYProperty);
-        Track(sb, Anim(FaceStopCore.Color, ColorFacePressed, 70, EaseQuadOut), FaceStopCore, GradientStop.ColorProperty);
+        Track(sb, Anim(FaceBrush.Color, ColorFacePressed, 70, EaseQuadOut), FaceBrush, SolidColorBrush.ColorProperty);
         sb.Completed += (_, _) =>
         {
             if (!_pressed) return;
             DialScale.ScaleX = DialScale.ScaleY = 0.968;
-            FaceStopCore.Color = ColorFacePressed;
+            FaceBrush.Color = ColorFacePressed;
         };
 
         RestartPress(sb);
@@ -269,11 +306,11 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         var sb = NewStoryboard();
         Track(sb, Anim(DialScale.ScaleX, 1.0, 160, ease), DialScale, ScaleTransform.ScaleXProperty);
         Track(sb, Anim(DialScale.ScaleY, 1.0, 160, ease), DialScale, ScaleTransform.ScaleYProperty);
-        Track(sb, Anim(FaceStopCore.Color, _faceRestColor, 160, EaseQuadOut), FaceStopCore, GradientStop.ColorProperty);
+        Track(sb, Anim(FaceBrush.Color, _faceRestColor, 160, EaseQuadOut), FaceBrush, SolidColorBrush.ColorProperty);
         sb.Completed += (_, _) =>
         {
             DialScale.ScaleX = DialScale.ScaleY = 1.0;
-            if (State is DialState.Stopped or DialState.Fault) FaceStopCore.Color = _faceRestColor;
+            if (State is DialState.Stopped or DialState.Fault) FaceBrush.Color = _faceRestColor;
         };
 
         RestartPress(sb);
@@ -309,9 +346,9 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         DialShake.X = 0;
 
         _faceRestColor = state == DialState.Running
-            ? Over(accent, 0x1F, ColorFaceRunningBase)
+            ? ColorFaceRunningBase
             : ColorFaceIdle;
-        FaceStopCore.Color = _faceRestColor;
+        FaceBrush.Color = _faceRestColor;
 
         GlyphBrush.Color = GlyphColorFor(state, accent);
         Glyph.StrokeThickness = state == DialState.Running ? 2.5 : 2.25;
@@ -386,7 +423,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         ApplyAccent();
 
         Color accent = AccentMid();
-        Color faceRunning = Over(accent, 0x1F, ColorFaceRunningBase);
+        Color faceRunning = ColorFaceRunningBase;
         _faceRestColor = faceRunning;
 
         // Взвода могло не быть (восстановление состояния при старте приложения) — доводим мгновенно.
@@ -398,7 +435,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         {
             GlyphBrush.Color = accent;
             Glyph.StrokeThickness = 2.5;
-            FaceStopCore.Color = faceRunning;
+            FaceBrush.Color = faceRunning;
             AmbientPool.Opacity = PoolRunningOpacity;
             ScannerArc.Opacity = 1;
             ShockRing.Opacity = 0;
@@ -424,7 +461,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         // GlyphIgnite — 200 мс.
         Track(sb, Anim(ColorGlyphStopped, accent, 200, null), GlyphBrush, SolidColorBrush.ColorProperty);
         Track(sb, Anim(2.25, 2.50, 200, EaseQuadOut), Glyph, System.Windows.Shapes.Shape.StrokeThicknessProperty);
-        Track(sb, Anim(ColorFaceIdle, faceRunning, 200, null), FaceStopCore, GradientStop.ColorProperty);
+        Track(sb, Anim(ColorFaceIdle, faceRunning, 200, null), FaceBrush, SolidColorBrush.ColorProperty);
 
         sb.Completed += (_, _) =>
         {
@@ -436,7 +473,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
             PoolScale.ScaleX = PoolScale.ScaleY = 1.0;
             GlyphBrush.Color = accent;
             Glyph.StrokeThickness = 2.5;
-            FaceStopCore.Color = faceRunning;
+            FaceBrush.Color = faceRunning;
             StartRunLoops();
         };
 
@@ -472,7 +509,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         Track(sb, Anim(ScannerArc.Opacity, 0.0, 180, EaseQuintIn), ScannerArc, UIElement.OpacityProperty);
         Track(sb, Anim(GlyphBrush.Color, GlyphColorFor(DialState.Stopped, AccentMid()), 140, null), GlyphBrush, SolidColorBrush.ColorProperty);
         Track(sb, Anim(2.50, 2.25, 140, EaseQuadOut), Glyph, System.Windows.Shapes.Shape.StrokeThicknessProperty);
-        Track(sb, Anim(FaceStopCore.Color, ColorFaceIdle, 140, null), FaceStopCore, GradientStop.ColorProperty);
+        Track(sb, Anim(FaceBrush.Color, ColorFaceIdle, 140, null), FaceBrush, SolidColorBrush.ColorProperty);
 
         sb.Completed += (_, _) =>
         {
@@ -522,7 +559,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         Track(sb, Anim(SweepStopMid.Color, ColorGlyphDanger, 140, null), SweepStopMid, GradientStop.ColorProperty);
         Track(sb, Anim(SweepStopEnd.Color, ColorGlyphDanger, 140, null), SweepStopEnd, GradientStop.ColorProperty);
         Track(sb, Anim(GlyphBrush.Color, GlyphColorFor(DialState.Fault, AccentMid()), 140, null), GlyphBrush, SolidColorBrush.ColorProperty);
-        Track(sb, Anim(FaceStopCore.Color, ColorFaceIdle, 140, null), FaceStopCore, GradientStop.ColorProperty);
+        Track(sb, Anim(FaceBrush.Color, ColorFaceIdle, 140, null), FaceBrush, SolidColorBrush.ColorProperty);
 
         sb.Completed += (_, _) =>
         {
@@ -545,7 +582,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
     private void StartRunLoops()
     {
         StopRunLoops();
-        if (ReducedMotion || !IsVisible) return;
+        if (ReducedMotion || !IsVisible || _observedWindow?.IsActive == false) return;
 
         var orbit = new Storyboard();
         var spin = new DoubleAnimation(0, 360, Ms(2600)) { RepeatBehavior = RepeatBehavior.Forever };
@@ -779,6 +816,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         PoolStopEdge.Color = WithAlpha(mid, 0x00);
 
         ScannerStopTail.Color = WithAlpha(mid, 0x00);
+        ScannerStopMid.Color = WithAlpha(mid, 0x55);
         ScannerStopHead.Color = WithAlpha(mid, 0xB3);
 
         LiveTicks.Fill = TickBrush(WithAlpha(mid, 0x52));
@@ -837,8 +875,9 @@ public partial class PowerDial : System.Windows.Controls.UserControl
     // ==================== Служебное ====================
 
     /// <summary>Урезанное движение: ручной переключатель, системная настройка или слабый рендер-уровень.</summary>
-    private static bool ReducedMotion =>
-        AppSettings.Current.ReducedMotion
+    private bool ReducedMotion =>
+        Fx.ReducedMotion
+        || !IsVisible || _observedWindow?.IsActive == false
         || !SystemParameters.ClientAreaAnimation
         || (RenderCapability.Tier >> 16) < 2;
 
@@ -897,7 +936,7 @@ public partial class PowerDial : System.Windows.Controls.UserControl
         Storyboard? sb = storyboard;
         storyboard = null;
         if (sb is null) return;
-        try { sb.Stop(this); }
+        try { sb.Remove(this); }
         catch (InvalidOperationException) { /* раскадровка не была запущена в этой области */ }
     }
 

@@ -9,13 +9,17 @@
 param(
     [string]$Target,
     [switch]$NoDeploy,
-    [string]$Dotnet
+    [string]$Dotnet,
+    [switch]$BuildScope
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $proj = Join-Path $root 'ZapretGui\ZapretGui.csproj'
 $publish = Join-Path $root 'publish'
+if ($BuildScope) {
+    & (Join-Path $root '../engine/scope/build.ps1')
+}
 
 if ([string]::IsNullOrWhiteSpace($Dotnet)) {
     $cmd = Get-Command dotnet -ErrorAction SilentlyContinue

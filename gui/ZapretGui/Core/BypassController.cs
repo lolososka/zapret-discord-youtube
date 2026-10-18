@@ -33,6 +33,11 @@ public sealed class BypassController
     private readonly object _fileGate = new();
 
     private Process? _proc;
+    private string _activeScopeKey = "all";
+    public bool ApplicationScopeMatchesSettings
+    {
+        get { try { lock (_gate) return _activeScopeKey == ApplicationScopePolicy.Current.Key; } catch { return false; } }
+    }
     private BypassState _state = BypassState.Stopped;
     private Strategy? _activeStrategy;
     private DateTime? _startedAt;
@@ -120,6 +125,7 @@ public sealed class BypassController
         if (!fromAutoRestart)
             CancelPendingAutoRestart();
 
+        ApplicationScopeLaunch? launch = null;
         await _mutex.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -184,10 +190,11 @@ public sealed class BypassController
                 return false;
             }
 
+            launch = ApplicationScopePolicy.Prepare(args,AppPaths.Bin,AppPaths.DataDir,ApplicationScopePolicy.Current);
             var psi = new ProcessStartInfo
             {
-                FileName = AppPaths.WinWs,
-                Arguments = args,
+                FileName = launch.Executable,
+                Arguments = launch.Arguments,
                 WorkingDirectory = AppPaths.Bin,
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -198,7 +205,12 @@ public sealed class BypassController
             };
 
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            proc.OutputDataReceived += (_, e) => OnProcessOutput(e.Data);
+            var scopeReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            proc.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data == "scope: ready") scopeReady.TrySetResult();
+                OnProcessOutput(e.Data);
+            };
             proc.ErrorDataReceived += (_, e) => OnProcessOutput(e.Data);
             proc.Exited += (_, _) => OnProcessExited(proc);
 
@@ -243,6 +255,24 @@ public sealed class BypassController
             }
             ct.ThrowIfCancellationRequested();
 
+            if (launch.RulesFile is not null && !proc.HasExited)
+            {
+                try
+                {
+                    await Task.WhenAny(scopeReady.Task,proc.WaitForExitAsync(ct))
+                        .WaitAsync(TimeSpan.FromSeconds(30),ct).ConfigureAwait(false);
+                }
+                catch (TimeoutException) { }
+                ct.ThrowIfCancellationRequested();
+                if (!scopeReady.Task.IsCompletedSuccessfully && !proc.HasExited)
+                {
+                    Log("Модуль приложений не подтвердил готовность движка. Запуск отменён.",LogLevel.Error);
+                    await StopCoreAsync(quiet:true,ownedOnly:true).ConfigureAwait(false);
+                    FailStart();
+                    return false;
+                }
+            }
+
             bool exited;
             lock (_gate)
             {
@@ -259,6 +289,7 @@ public sealed class BypassController
                     // Otherwise it could write Failed here and a late Start would overwrite it.
                     _startedAt = DateTime.Now;
                     _activeStrategy = strategy;
+                    _activeScopeKey = launch.Key;
                     SetState(BypassState.Running);
                     _captureStartup = false;
                 }
@@ -307,12 +338,14 @@ public sealed class BypassController
         catch (Exception ex)
         {
             Log("Непредвиденная ошибка запуска: " + ex.Message, LogLevel.Error);
+            await StopCoreAsync(quiet:true,ownedOnly:true).ConfigureAwait(false);
             FailStart();
             return false;
         }
         finally
         {
             _captureStartup = false;
+            launch?.Dispose();
             _mutex.Release();
         }
     }
@@ -705,26 +738,29 @@ public sealed class BypassController
     {
         try
         {
-            lock (_fileGate)
+            LocalPrivacySettings.Instance.TryWriteLog(() =>
             {
-                string path = AppPaths.LogFile;
-                if (!_logFileChecked)
+                lock (_fileGate)
                 {
-                    _logFileChecked = true;
-                    var fi = new FileInfo(path);
-                    if (fi.Exists && fi.Length > LogFileMaxBytes) fi.Delete();
+                    string path = AppPaths.LogFile;
+                    if (!_logFileChecked)
+                    {
+                        _logFileChecked = true;
+                        var fi = new FileInfo(path);
+                        if (fi.Exists && fi.Length > LogFileMaxBytes) fi.Delete();
+                    }
+                    char lvl = line.Level switch
+                    {
+                        LogLevel.Error => 'E',
+                        LogLevel.Warn => 'W',
+                        LogLevel.Success => 'S',
+                        _ => 'I',
+                    };
+                    File.AppendAllText(path,
+                        $"{line.Time:yyyy-MM-dd HH:mm:ss} [{lvl}] {line.Text}{Environment.NewLine}",
+                        Encoding.UTF8);
                 }
-                char lvl = line.Level switch
-                {
-                    LogLevel.Error => 'E',
-                    LogLevel.Warn => 'W',
-                    LogLevel.Success => 'S',
-                    _ => 'I',
-                };
-                File.AppendAllText(path,
-                    $"{line.Time:yyyy-MM-dd HH:mm:ss} [{lvl}] {line.Text}{Environment.NewLine}",
-                    Encoding.UTF8);
-            }
+            });
         }
         catch { /* журнал на диске — не критично */ }
     }

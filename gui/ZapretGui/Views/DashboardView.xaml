@@ -10,7 +10,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:ZapretGui.Views"
              xmlns:ctl="clr-namespace:ZapretGui.Controls"
-             Background="{StaticResource BrushBgSunken}"
+             Background="Transparent"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
              FontFamily="{StaticResource FontUI}"
@@ -25,12 +25,12 @@
         <!-- Чип-кнопка: скруглённая пилюля в шапке страницы. -->
         <ControlTemplate x:Key="ChipPillTemplate" TargetType="Button">
             <Grid>
-                <Border x:Name="Bg" CornerRadius="16"
-                        Background="{StaticResource BrushSurfaceRaised}"
-                        BorderBrush="{StaticResource BrushHairlineStrong}"
+                <Border x:Name="Bg" CornerRadius="6"
+                        Background="Transparent"
+                        BorderBrush="{StaticResource BrushHairlineWeak}"
                         BorderThickness="1"
                         SnapsToDevicePixels="True" />
-                <Border x:Name="Hover" CornerRadius="16"
+                <Border x:Name="Hover" CornerRadius="6"
                         Background="{StaticResource BrushSurfaceHover}"
                         Opacity="0" />
                 <ContentPresenter Margin="{TemplateBinding Padding}"
@@ -198,7 +198,7 @@
 
     <!-- HorizontalAlignment не задаём: Stretch + MaxWidth сам центрирует содержимое
          и при этом отдаёт ему всю доступную ширину вплоть до 1320. -->
-    <Grid Margin="32,24,32,24" MaxWidth="1320">
+    <Grid Margin="28,22,28,22" MaxWidth="1320">
         <Grid.RowDefinitions>
             <RowDefinition Height="56" />
             <RowDefinition Height="20" />
@@ -217,7 +217,7 @@
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Панель" />
                 <TextBlock Style="{StaticResource PageSubtitleStyle}" Margin="0,4,0,0"
                            TextTrimming="CharacterEllipsis"
-                           Text="Обход DPI · Discord и YouTube" />
+                           Text="{Binding ApplicationScopeText}" />
             </StackPanel>
 
             <Button Grid.Column="1" Width="260" Height="32" Padding="14,0"
@@ -282,7 +282,7 @@
                            Text="{Binding UpdateAvailableVersion, StringFormat=Доступна версия {0}}" />
 
                 <Button Grid.Column="2" Style="{StaticResource LinkButtonStyle}"
-                        Content="Скачать" Click="OnDownloadUpdateClick" />
+                        Content="Обновить" Click="OnDownloadUpdateClick" />
             </Grid>
         </Border>
 
@@ -298,9 +298,9 @@
                       SizeChanged="OnBodyScrollSizeChanged">
             <Grid x:Name="BodyGrid">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="340" />
-                    <ColumnDefinition x:Name="GapColumn" Width="24" />
-                    <ColumnDefinition x:Name="AsideColumn" Width="0.34*" MinWidth="300" MaxWidth="380" />
+                    <ColumnDefinition Width="*" MinWidth="300" />
+                    <ColumnDefinition x:Name="GapColumn" Width="18" />
+                    <ColumnDefinition x:Name="AsideColumn" Width="0.34*" MinWidth="286" MaxWidth="340" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -308,30 +308,61 @@
                 </Grid.RowDefinitions>
 
                 <!-- ===== Колодец мощности ===== -->
-                <Border Grid.Column="0" Grid.Row="0" Padding="32"
-                        CornerRadius="{StaticResource Radius8}"
-                        Background="#0A0D12"
+                <Border x:Name="PowerWell" Grid.Column="0" Grid.Row="0" Padding="20,18"
+                        CornerRadius="0"
+                        Background="Transparent"
                         BorderBrush="{StaticResource BrushHairlineWeak}"
-                        BorderThickness="1"
+                        BorderThickness="0,0,1,0"
                         ctl:Fx.Reveal="True" ctl:Fx.RevealIndex="0">
                     <!-- Свободная высота делится между тремя промежутками и осциллографом,
                          поэтому под графиком не остаётся одного большого провала. -->
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="0.8*" MinHeight="16" />
+                            <RowDefinition Height="Auto" MinHeight="36" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="0.9*" MinHeight="28" />
-                            <RowDefinition Height="2.4*" MinHeight="96" MaxHeight="240" />
-                            <RowDefinition Height="0.6*" MinHeight="20" />
+                            <RowDefinition Height="18" />
+                            <RowDefinition Height="*" MinHeight="180" />
+                            <RowDefinition Height="12" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <ctl:PowerDial x:Name="Dial" Grid.Row="1"
+                        <ctl:CursorRevealSurface x:Name="CursorBackground" Grid.RowSpan="6" Visibility="Collapsed" />
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Изменить" Style="{StaticResource LinkButtonStyle}" Click="OnApplicationsClick"
+                                    IsEnabled="{Binding CanChangeApplicationScope}" AutomationProperties.Name="Изменить приложения для обхода" />
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ApplicationScopeText}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ItemsControl ItemsSource="{Binding SelectedApplicationBadges}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,12,4" ToolTip="{Binding Path}">
+                                            <ctl:ExecutableIcon ExecutablePath="{Binding Path}" Width="20" Height="20" />
+                                            <TextBlock Text="{Binding Name}" MaxWidth="85" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11" Margin="6,0,0,0" Foreground="{StaticResource BrushTextSecondary}" />
+                                        </StackPanel>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding AdditionalApplicationsText}" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource BrushTextSecondary}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <Grid Grid.Row="1" Margin="0,8,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.9*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
+                        <Viewbox Width="244" Height="244" MaxWidth="244" HorizontalAlignment="Center" Stretch="Uniform" StretchDirection="DownOnly">
+                        <ctl:PowerDial x:Name="Dial"
+                                       ShowDetails="False"
                                        HorizontalAlignment="Center"
                                        State="{Binding BypassState, Converter={StaticResource DialState}}"
                                        UptimeText="{Binding UptimeText}"
                                        Activated="OnDialActivated"
                                        Deactivated="OnDialDeactivated" />
+                        </Viewbox>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
+                                <TextBlock Text="{Binding StatusTitle}" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding SelectedStrategyName}" FontSize="11" FontFamily="{StaticResource FontMono}" Foreground="{StaticResource BrushTextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,9,0,0"/>
+                                <TextBlock Text="{Binding UptimeText}" FontSize="29" FontFamily="{StaticResource FontMono}" Foreground="{StaticResource BrushTextPrimary}" Margin="0,22,0,0"/>
+                                <TextBlock Text="Время работы" Style="{StaticResource CaptionTextStyle}" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Grid>
 
                         <!-- Осциллограф: тянется по ширине колодца и по высоте своей строки,
                              перестраивается по TrafficMonitor.Sampled раз в 500 мс. -->
@@ -376,13 +407,14 @@
                                         </Path.OpacityMask>
                                     </Path>
 
-                                    <Path x:Name="ScopeTrace" StrokeThickness="1"
+                                    <Path x:Name="ScopeTrace" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           Stroke="{DynamicResource BrushAccentMid}"
                                           StrokeLineJoin="Round" />
 
-                                    <Ellipse x:Name="ScopeDot" Width="6" Height="6"
+                                    <Ellipse x:Name="ScopeDot" Width="6" Height="6" Visibility="Collapsed"
                                              Fill="{DynamicResource BrushAccentStart}" />
                                 </Canvas>
+                                <ctl:ScopeCursor x:Name="GraphCursor" Samples="{Binding Traffic.SampleHistory}" />
 
                                 <StackPanel Orientation="Horizontal" Margin="10,8,0,0"
                                             HorizontalAlignment="Left" VerticalAlignment="Top"
@@ -397,38 +429,19 @@
                         </Border>
 
                         <!-- Нижняя строка колодца: чип стратегии. -->
-                        <Button Grid.Row="5" Height="44" Padding="14,0" Cursor="Hand"
-                                FocusVisualStyle="{x:Null}"
-                                ctl:Fx.PressScale="True"
-                                Template="{StaticResource ChipRowTemplate}"
-                                Click="OnStrategyChipClick"
-                                ToolTip="{Binding SelectedStrategySummary}"
-                                AutomationProperties.Name="Открыть страницу стратегий">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <TextBlock Style="{StaticResource PageSubtitleStyle}"
-                                           Foreground="{StaticResource BrushTextTertiary}"
-                                           VerticalAlignment="Center" Text="Стратегия" />
-
-                                <TextBlock Grid.Column="1" Margin="16,0,10,0"
-                                           Style="{StaticResource CardTitleStyle}"
-                                           HorizontalAlignment="Right" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis"
-                                           Text="{Binding SelectedStrategyName}" />
-
-                                <Path Grid.Column="2" Width="10" Height="10"
-                                      Stretch="Uniform" Fill="{x:Null}"
-                                      Stroke="{StaticResource BrushTextTertiary}"
-                                      StrokeThickness="1.5" StrokeLineJoin="Round"
-                                      VerticalAlignment="Center"
-                                      Data="{StaticResource IconChevronRightStroke}" />
-                            </Grid>
-                        </Button>
+                        <Grid Grid.Row="5" MinHeight="44">
+                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="ПРИЁМ / ОТДАЧА" Style="{StaticResource MicroLabelStyle}" />
+                                <TextBlock Text="{Binding Traffic.TransferRatesText}" FontFamily="{StaticResource FontMono}"
+                                           FontSize="13" Foreground="{StaticResource BrushTextPrimary}" Margin="0,5,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="16,0,0,0">
+                                <TextBlock Text="ЗА СЕАНС" Style="{StaticResource MicroLabelStyle}" />
+                                <TextBlock Text="{Binding Traffic.SessionTrafficText}" FontFamily="{StaticResource FontMono}"
+                                           FontSize="11.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,5,0,0" />
+                            </StackPanel>
+                        </Grid>
                     </Grid>
                 </Border>
 
@@ -445,9 +458,9 @@
                     <Grid x:Name="Aside">
                         <Grid.RowDefinitions>
                             <!-- 112 плитки + 16 отступа снизу (§8); лишнюю высоту забирают плитки. -->
-                            <RowDefinition Height="*" MinHeight="128" MaxHeight="192" />
-                            <RowDefinition Height="*" MinHeight="128" MaxHeight="192" />
-                            <RowDefinition Height="*" MinHeight="128" MaxHeight="192" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
@@ -541,7 +554,7 @@
                         </Border>
 
                         <!-- Быстрые переключатели -->
-                        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="16,12"
+                        <Border x:Name="QuickActionsCard" Grid.Row="3" Style="{StaticResource CardStyle}" Padding="4,16"
                                 Margin="0,0,0,16"
                                 ctl:Fx.Reveal="True" ctl:Fx.RevealIndex="4">
                             <Grid>
@@ -551,12 +564,10 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
-                                <!-- Трекинг только на однословных подписях: между слов тонкий пробел
-                                     неотличим от обычного, и «БЫСТРЫЕ ПЕРЕКЛЮЧАТЕЛИ» слипается. -->
-                                <TextBlock Style="{StaticResource MicroLabelStyle}" Text="БЫСТРЫЕ ПЕРЕКЛЮЧАТЕЛИ" />
+                                <TextBlock Style="{StaticResource CardTitleStyle}" Text="Быстрые действия" Margin="0,0,0,4" />
 
                                 <StackPanel Grid.Row="1" Margin="0,6,0,0">
-                                    <Grid Height="40">
+                                    <Grid Height="44">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -574,7 +585,7 @@
 
                                     <Border Style="{StaticResource SeparatorStyle}" />
 
-                                    <Grid Height="40">
+                                    <Grid Height="44">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -589,7 +600,7 @@
 
                                     <Border Style="{StaticResource SeparatorStyle}" />
 
-                                    <Grid Height="40">
+                                    <Grid Height="44">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -613,7 +624,7 @@
                         </Border>
 
                         <!-- Проверка доступа -->
-                        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="16,14"
+                        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="4,16"
                                 ctl:Fx.Reveal="True" ctl:Fx.RevealIndex="5">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -633,7 +644,11 @@
                                                TextTrimming="CharacterEllipsis"
                                                Text="ПРОВЕРКА ДОСТУПА" />
 
-                                    <Button Grid.Column="1" Height="26" Padding="10,0" Margin="12,0,0,0"
+                                    <ctl:SvgActivityIndicator Grid.Column="1" Width="14" Height="14" HorizontalAlignment="Left" Margin="0"
+                                        Foreground="{DynamicResource BrushAccentMid}" Kind="Ring"
+                                        Visibility="{Binding IsProbing, Converter={StaticResource BoolToVis}}" />
+
+                                    <Button Grid.Column="1" Height="30" Padding="10,0" Margin="20,0,0,0"
                                             Style="{StaticResource GhostButtonStyle}"
                                             FontSize="11.5"
                                             Content="{Binding ProbeActionText}"
@@ -644,7 +659,7 @@
                                            Style="{StaticResource CaptionTextStyle}"
                                            Foreground="{StaticResource BrushTextTertiary}"
                                            TextWrapping="Wrap"
-                                           Text="Проверяет прямое соединение без системного HTTP-прокси" />
+                                           Text="" Visibility="Collapsed" />
 
                                 <StackPanel Grid.Row="2" Margin="0,12,0,0">
                                     <TextBlock Style="{StaticResource ProbeEmptyStyle}"

@@ -12,6 +12,8 @@
 /gui/work/
 /gui/ZapretGui/bin/
 /gui/ZapretGui/obj/
+/gui/**/bin/
+/gui/**/obj/
 /gui/.vs/
 /gui/*.user
 /gui/*.suo

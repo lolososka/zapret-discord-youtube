@@ -4,7 +4,7 @@
              xmlns:core="clr-namespace:ZapretGui.Core"
              xmlns:fx="clr-namespace:ZapretGui.Controls"
              xmlns:views="clr-namespace:ZapretGui.Views"
-             Background="{StaticResource BrushBgSunken}"
+             Background="Transparent"
              FontFamily="{StaticResource FontUI}"
              FontSize="{StaticResource FontSizeBody}"
              Foreground="{StaticResource BrushTextSecondary}"
@@ -382,12 +382,47 @@
             </Grid>
         </DataTemplate>
 
+        <DataTemplate x:Key="CompactStrategyTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="36" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="42" /></Grid.ColumnDefinitions>
+                <Button Style="{StaticResource GhostButtonStyle}" Width="30" Height="34" Padding="8" Tag="{Binding}" Click="OnFavoriteClick" AutomationProperties.Name="Избранное">
+                    <Path Width="12" Height="12" Stretch="Uniform" Data="{StaticResource IconStarFill}">
+                        <Path.Style><Style TargetType="Path"><Setter Property="Fill" Value="{StaticResource BrushTextDisabled}" />
+                            <Style.Triggers><DataTrigger Binding="{Binding IsFavorite}" Value="True"><Setter Property="Fill" Value="{StaticResource BrushTextPrimary}" /></DataTrigger></Style.Triggers>
+                        </Style></Path.Style>
+                    </Path>
+                </Button>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,12,0">
+                    <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource BrushTextPrimary}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding PacketSummary}" Foreground="{StaticResource BrushTextTertiary}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding AutoPickResultText}" Foreground="{StaticResource BrushTextSecondary}" FontFamily="{StaticResource FontMono}" FontSize="11" VerticalAlignment="Center" ToolTip="{Binding AutoPickResultTooltip}" />
+                <Button Grid.Column="3" Style="{StaticResource GhostButtonStyle}" Width="34" Height="34" Padding="10" Tag="{Binding}" Click="OnDetailsClick" AutomationProperties.Name="Конфигурация">
+                    <Path Data="{StaticResource IconChevronRightStroke}" Stroke="{StaticResource BrushTextSecondary}" StrokeThickness="1.5" Stretch="Uniform" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+        <Style x:Key="CompactStrategyRow" TargetType="ListBoxItem">
+            <Setter Property="MinHeight" Value="68" /><Setter Property="Padding" Value="6,10" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border x:Name="Row" Padding="{TemplateBinding Padding}" BorderBrush="{StaticResource BrushHairlineWeak}" BorderThickness="0,0,0,1" Background="Transparent">
+                    <ContentPresenter />
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource BrushSurfaceRaised}" /><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource BrushTextSecondary}" /></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="BorderThickness" Value="1" /></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
 
         <!-- ================= Содержимое страницы ================= -->
-        <Grid Margin="{StaticResource PagePadding}" MaxWidth="908">
+        <Grid x:Name="ListContent" Margin="28,22,28,22" MaxWidth="1320">
             <Grid.RowDefinitions>
                 <RowDefinition Height="56" />
                 <RowDefinition Height="Auto" />
@@ -398,6 +433,7 @@
 
             <!-- Шапка страницы -->
             <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom">
                     <TextBlock Style="{StaticResource PageTitleStyle}" Text="Стратегии" />
                     <TextBlock Style="{StaticResource PageSubtitleStyle}"
@@ -405,27 +441,28 @@
                                Text="{Binding Subtitle, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal"
+                <StackPanel Grid.Column="1" Orientation="Horizontal"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Bottom">
-                    <Button Style="{StaticResource SecondaryButtonStyle}"
+                    <Button x:Name="OpenAutoPickButton" Style="{StaticResource SecondaryButtonStyle}"
                             Height="32"
                             Margin="0,0,12,0"
                             Content="Подобрать автоматически"
-                            Command="{Binding AutoPickCommand}"
+                            Click="OnAutoPickClick"
                             ToolTip="Перебирает все стратегии по очереди и проверяет, открываются ли сайты. Обход будет перезапускаться, это займёт несколько минут" />
 
                     <TextBox x:Name="Search"
                              Style="{StaticResource SearchBoxStyle}"
                              VerticalAlignment="Center"
-                             Tag="Поиск по имени и аргументам"
+                             Tag="Найти стратегию"
+                             Width="200"
                              TextChanged="OnSearchChanged"
                              AutomationProperties.Name="Поиск стратегии" />
                 </StackPanel>
             </Grid>
 
             <!-- Чипы-фильтры -->
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Height="28" Margin="0,8,0,0">
+            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">
                 <RadioButton x:Name="ChipAll" Style="{StaticResource ChipToggleStyle}"
                              GroupName="StrategyFilter" Content="Все" Tag="all"
                              IsChecked="True" Checked="OnChipChecked" />
@@ -455,10 +492,13 @@
                         Content="Свои сайты"
                         Click="OnUserListsClick"
                         ToolTip="Добавить домены и IP-исключения для всех стратегий" />
-            </StackPanel>
+            </WrapPanel>
 
             <!-- ================= Панель перебора ================= -->
-            <Border Grid.Row="2"
+            <Expander Grid.Row="2" Header="Результаты автоподбора" Margin="0,12,0,0" IsExpanded="{Binding Tester.IsRunning, Mode=OneWay}"
+                      Foreground="{StaticResource BrushTextSecondary}"
+                      Visibility="{Binding Tester.HasActivity, Converter={StaticResource BoolToVis}}">
+            <Border
                     Style="{StaticResource CardStyle}"
                     Margin="0,12,0,0"
                     Visibility="{Binding Tester.HasActivity, Converter={StaticResource BoolToVis}}">
@@ -541,6 +581,7 @@
                                Text="Каждая стратегия запускается на несколько секунд, затем проверяется доступность YouTube, Discord и Google. Во время перебора связь будет прерываться." />
                 </Grid>
             </Border>
+            </Expander>
 
             <!-- Список -->
             <Grid Grid.Row="3" Margin="0,16,0,0">
@@ -553,8 +594,8 @@
                          IsSynchronizedWithCurrentItem="False"
                          HorizontalContentAlignment="Stretch"
                          AlternationCount="64"
-                         ItemTemplate="{StaticResource StrategyRowTemplate}"
-                         ItemContainerStyle="{StaticResource StrategyRowStyle}"
+                         ItemTemplate="{StaticResource CompactStrategyTemplate}"
+                         ItemContainerStyle="{StaticResource CompactStrategyRow}"
                          ItemsPanel="{StaticResource StrategyItemsPanel}"
                          Template="{StaticResource StrategyListTemplate}"
                          SelectionChanged="OnSelectionChanged"
@@ -602,7 +643,7 @@
             <Grid Grid.Row="4">
                 <Border Style="{StaticResource SeparatorStyle}" VerticalAlignment="Top" />
 
-                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource CaptionTextStyle}"
                                    Text="{Binding ServiceStateText}" />
@@ -627,7 +668,7 @@
                                Text="Служба стартует вместе с Windows и конфликтует с ручным запуском" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal"
+                <WrapPanel Orientation="Horizontal"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center">
                     <Button x:Name="ApplyButton"
@@ -649,10 +690,22 @@
                             Height="36"
                             Content="Удалить службу"
                             Command="{Binding RemoveServiceCommand}" />
-                </StackPanel>
+                </WrapPanel>
             </Grid>
         </Grid>
 
+        <Grid x:Name="AutoPickPanel" Visibility="Collapsed">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+            <Button x:Name="BackToStrategiesButton" Content="← Стратегии" Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="28,12,0,0" Click="OnBackToListClick" />
+            <Grid Grid.Row="1">
+                <ContentControl x:Name="AutoPickHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers><DataTrigger Binding="{Binding IsApplicationScoped}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></ContentControl.Style>
+                </ContentControl>
+                <TextBlock Text="Для автоподбора выберите «Все приложения» в настройках трафика." TextWrapping="Wrap" Margin="28" Foreground="{StaticResource BrushTextSecondary}">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsApplicationScoped}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Grid>
         <!-- ================= Модалка «Подробнее» ================= -->
         <Grid x:Name="ModalHost" Visibility="Collapsed" Focusable="True"
               KeyDown="OnModalKeyDown">

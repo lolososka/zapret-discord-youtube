@@ -612,6 +612,46 @@ public static partial class ForkUpdateService
         }
     }
 
+    /// <summary>Discard only this process's verified, protected pending package, never the install or backup.</summary>
+    public static void DiscardPrepared(UpdatePreparation preparation)
+    {
+        try
+        {
+            if (!UpdatePromptSession.IsValidatedPreparation(preparation)) return;
+            var planPath = Path.GetFullPath(preparation.PlanPath!);
+            var pending = Path.GetDirectoryName(planPath)!;
+            var updates = Path.GetFullPath(AppPaths.UpdatesDir).TrimEnd(Path.DirectorySeparatorChar);
+            if (!string.Equals(Path.GetDirectoryName(pending), updates, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Path.GetFileName(planPath), "update-plan.json", StringComparison.Ordinal) ||
+                !Path.GetFileName(pending).StartsWith("pending-", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(Path.GetFileName(pending)[8..], "N", out _)) return;
+            SecureUpdateDirectory.Validate(updates); SecureUpdateDirectory.Validate(pending);
+            var planFile = new FileInfo(planPath);
+            if (!planFile.Exists || planFile.Length > 128 * 1024 || (planFile.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var bytes = File.ReadAllBytes(planPath);
+            if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes), Convert.FromHexString(preparation.PlanSha256!))) return;
+            var plan = JsonSerializer.Deserialize<PortableUpdatePlan>(bytes);
+            if (plan is null || plan.OriginalProcessId != Environment.ProcessId ||
+                !string.Equals(Path.GetFullPath(plan.TargetRoot).TrimEnd(Path.DirectorySeparatorChar),
+                    Path.GetFullPath(AppPaths.Root).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return;
+            var folders = new List<string>(); var files = new List<string>(); var queue = new Stack<string>(); queue.Push(pending);
+            while (queue.Count > 0)
+            {
+                var folder = queue.Pop(); folders.Add(folder);
+                foreach (var entry in Directory.EnumerateFileSystemEntries(folder))
+                {
+                    var attributes = File.GetAttributes(entry);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0 || folders.Count + files.Count + queue.Count > 12_000) return;
+                    if ((attributes & FileAttributes.Directory) != 0) queue.Push(entry); else files.Add(entry);
+                }
+            }
+            // Delete explicit validated entries, not a recursive operation through unresolved paths.
+            foreach (var file in files) File.Delete(file);
+            foreach (var folder in folders.OrderByDescending(value => value.Length)) Directory.Delete(folder);
+        }
+        catch { /* A locked or uncertain staging folder is retained rather than touching foreign data. */ }
+    }
+
     private static void TryDeleteFile(string path)
     {
         try

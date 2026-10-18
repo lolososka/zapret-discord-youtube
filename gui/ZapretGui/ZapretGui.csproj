@@ -15,7 +15,7 @@
     <Company>Zapret GUI</Company>
     <!-- Единственный источник версии продукта. AssemblyVersion и FileVersion
          SDK выводит из этого значения автоматически. -->
-    <Version>1.16.1</Version>
+    <Version>1.20.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -43,5 +43,13 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="..\..\site\assets\brand-icon.png" Link="Assets\brand-icon.png" />
+    <Resource Include="Assets\ThirdParty\SvgSpinners-LICENSE.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <Content Include="$(NuGetPackageRoot)wpf-ui/4.3.0/LICENSE.md" Link="licenses/WPF-UI-LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)wpf-ui/4.3.0/ThirdPartyNotices.txt" Link="licenses/WPF-UI-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets/ThirdParty/SvgSpinners-LICENSE.txt" Link="licenses/SvgSpinners-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

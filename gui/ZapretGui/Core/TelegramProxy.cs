@@ -48,6 +48,7 @@ public sealed class TelegramProxy : ObservableObject
 
     private readonly object _gate = new();
     private readonly SemaphoreSlim _mutex = new(1, 1);   // сериализует Start/Stop целиком
+    private readonly TelegramSettingsStore _settingsStore;
 
     // сохраняемое
     private string? _savedPath;
@@ -61,6 +62,7 @@ public sealed class TelegramProxy : ObservableObject
 
     private TelegramProxy()
     {
+        _settingsStore = new TelegramSettingsStore(SettingsPath);
         LoadSettings();
 
         // Перебор процессов заметен в бюджете кадра — первичный поиск уходит в пул.
@@ -167,13 +169,18 @@ public sealed class TelegramProxy : ObservableObject
                 _secret = normalized;
             }
 
-            SaveSettings();
+            SaveSettings(secretChanged: true);
             Post(() => RaiseMany(
                 nameof(Secret), nameof(HasSecret), nameof(TelegramLink), nameof(CanConfigureTelegram)));
         }
     }
 
     public bool HasSecret => !string.IsNullOrWhiteSpace(Secret);
+
+    /// <summary>True only after a DPAPI-protected secret has actually been persisted.</summary>
+    public bool SecretStorageProtected => _settingsStore.SecretStorageProtected;
+
+    public string SecretStorageStatusText => _settingsStore.StatusText;
 
     public bool CanConfigureTelegram => HasSecret;
 
@@ -651,39 +658,22 @@ public sealed class TelegramProxy : ObservableObject
 
     // ---------------------------------------------------------------- файл настроек
 
-    private static string SettingsPath
-    {
-        get
-        {
-            try { return Path.Combine(AppPaths.DataDir, SettingsFileName); }
-            catch { return SettingsFileName; }
-        }
-    }
+    private static string SettingsPath => Path.Combine(AppPaths.DataDir, SettingsFileName);
 
     private void LoadSettings()
     {
         try
         {
-            var path = SettingsPath;
-            if (!File.Exists(path))
-                return;
-
-            var json = File.ReadAllText(path);
-            if (string.IsNullOrWhiteSpace(json))
-                return;
-
-            // читаем документом, а не десериализацией в тип: полей три и они простые
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-                return;
-
+            var loaded = _settingsStore.Snapshot;
             lock (_gate)
             {
-                _savedPath = ReadString(root, "ExecutablePath");
-                _secret = NormalizeSecret(ReadString(root, "Secret"));
-                _autoStart = ReadBool(root, "AutoStartWithBypass");
+                _savedPath = loaded.ExecutablePath;
+                _secret = NormalizeSecret(loaded.Secret);
+                _autoStart = loaded.AutoStartWithBypass;
             }
+            // Never delete or overwrite the old plaintext until both DPAPI and
+            // atomic persistence succeed. On failure the loaded secret remains usable.
+            _settingsStore.TryMigrateLegacySecret();
         }
         catch
         {
@@ -691,53 +681,15 @@ public sealed class TelegramProxy : ObservableObject
         }
     }
 
-    private static string? ReadString(JsonElement root, string name)
+    private void SaveSettings(bool secretChanged = false)
     {
-        if (!root.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.String)
-            return null;
-        var value = el.GetString();
-        return string.IsNullOrWhiteSpace(value) ? null : value;
-    }
-
-    private static bool ReadBool(JsonElement root, string name)
-        => root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.True;
-
-    private void SaveSettings()
-    {
-        string? exePath, secret;
-        bool autoStart;
         lock (_gate)
         {
-            exePath = _savedPath;
-            secret = _secret;
-            autoStart = _autoStart;
+            // Do not let a slow previous save publish a stale snapshot after a
+            // newer secret/path edit. The store is also independently serialized.
+            _settingsStore.Save(new TelegramSettingsSnapshot(_savedPath, _secret, _autoStart), secretChanged);
         }
-
-        try
-        {
-            var path = SettingsPath;
-            var dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            using var buffer = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
-            {
-                writer.WriteStartObject();
-                if (exePath is null) writer.WriteNull("ExecutablePath");
-                else writer.WriteString("ExecutablePath", exePath);
-                if (secret is null) writer.WriteNull("Secret");
-                else writer.WriteString("Secret", secret);
-                writer.WriteBoolean("AutoStartWithBypass", autoStart);
-                writer.WriteEndObject();
-            }
-
-            File.WriteAllBytes(path, buffer.ToArray());
-        }
-        catch
-        {
-            // диск занят или права отозваны — настройка просто не переживёт перезапуск
-        }
+        Post(() => RaiseMany(nameof(SecretStorageProtected), nameof(SecretStorageStatusText)));
     }
 
     // ---------------------------------------------------------------- уведомления
@@ -768,4 +720,150 @@ public sealed class TelegramProxy : ObservableObject
         try { dispatcher.BeginInvoke(action); }
         catch { /* приложение уже закрывается */ }
     }
+}
+
+/// <summary>Detached in-memory snapshot. The secret is never serialized directly.</summary>
+public sealed record TelegramSettingsSnapshot(string? ExecutablePath, string? Secret, bool AutoStartWithBypass);
+
+/// <summary>Testable storage without touching Telegram processes or live application paths.</summary>
+public sealed class TelegramSettingsStore
+{
+    private readonly object _gate = new();
+    private readonly string _path;
+    private TelegramSettingsSnapshot _snapshot = new(null, null, false);
+    private string? _encryptedSecret;
+    private bool _unreadableProtectedSecret;
+    private bool _legacySecret;
+    private bool _secretStorageProtected;
+    private bool _readFailed;
+    private string? _error;
+
+    public TelegramSettingsStore(string path)
+    {
+        _path = Path.GetFullPath(path);
+        Load();
+    }
+
+    public TelegramSettingsSnapshot Snapshot { get { lock (_gate) return _snapshot; } }
+    public bool SecretStorageProtected { get { lock (_gate) return _secretStorageProtected; } }
+    public string? ErrorMessage { get { lock (_gate) return _error; } }
+    public string StatusText
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_error is not null) return _error;
+                if (_secretStorageProtected) return "Windows DPAPI · текущий пользователь";
+                return "Ключ не сохранён";
+            }
+        }
+    }
+
+    public bool TryMigrateLegacySecret()
+    {
+        lock (_gate)
+            return !_legacySecret || Save(_snapshot);
+    }
+
+    public bool Save(TelegramSettingsSnapshot snapshot, bool secretChanged = false)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        lock (_gate)
+        {
+            if (_readFailed && !secretChanged)
+            {
+                _error = "Исходный файл Telegram недоступен или повреждён. Он сохранён; изменение пути или автозапуска не удаляет ключ.";
+                return false;
+            }
+            string? encrypted = null;
+            bool preservedUnreadable = false;
+            if (snapshot.Secret is not null)
+            {
+                if (!ProtectedLocalState.TryProtectString(snapshot.Secret, out var protectedValue))
+                {
+                    if (snapshot.Secret != _snapshot.Secret) _secretStorageProtected = false;
+                    _error = "Не удалось защитить ключ Telegram. Старый файл сохранён; новый ключ действует только в памяти.";
+                    return false;
+                }
+                encrypted = protectedValue;
+            }
+            else if (_unreadableProtectedSecret && !secretChanged)
+            {
+                // Metadata-only edits may not silently forget an inaccessible
+                // secret (different Windows account, corrupted DPAPI, etc.).
+                encrypted = _encryptedSecret;
+                preservedUnreadable = true;
+            }
+
+            using var buffer = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("Version", 2);
+                if (snapshot.ExecutablePath is null) writer.WriteNull("ExecutablePath");
+                else writer.WriteString("ExecutablePath", snapshot.ExecutablePath);
+                if (encrypted is null) writer.WriteNull("SecretEncrypted");
+                else writer.WriteString("SecretEncrypted", encrypted);
+                writer.WriteBoolean("AutoStartWithBypass", snapshot.AutoStartWithBypass);
+                writer.WriteEndObject();
+            }
+            if (!ProtectedLocalState.TryWriteAtomic(_path, buffer.ToArray()))
+            {
+                if (snapshot.Secret != _snapshot.Secret) _secretStorageProtected = false;
+                _error = "Не удалось сохранить защищённые настройки Telegram. Старый файл не заменён.";
+                return false;
+            }
+            _snapshot = snapshot;
+            _encryptedSecret = encrypted;
+            _unreadableProtectedSecret = preservedUnreadable;
+            _legacySecret = false;
+            _readFailed = false;
+            _secretStorageProtected = encrypted is not null && !preservedUnreadable;
+            _error = preservedUnreadable
+                ? "Сохранённый ключ Telegram недоступен этому пользователю Windows. Он не удалён; введите новый ключ для замены."
+                : null;
+            return true;
+        }
+    }
+
+    private void Load()
+    {
+        try
+        {
+            if (!File.Exists(_path)) return;
+            if (!ProtectedLocalState.TryRead(_path, out var bytes))
+                throw new IOException("Unreadable Telegram settings.");
+            using var document = JsonDocument.Parse(bytes);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+            var path = ReadString(root, "ExecutablePath");
+            var autoStart = root.TryGetProperty("AutoStartWithBypass", out var auto) && auto.ValueKind == JsonValueKind.True;
+            _encryptedSecret = ReadString(root, "SecretEncrypted");
+            string? secret;
+            if (_encryptedSecret is not null)
+            {
+                _secretStorageProtected = ProtectedLocalState.TryUnprotectString(_encryptedSecret, out secret);
+                _unreadableProtectedSecret = !_secretStorageProtected;
+                if (_unreadableProtectedSecret)
+                    _error = "Сохранённый ключ Telegram недоступен этому пользователю Windows. Он не удалён; введите новый ключ для замены.";
+            }
+            else
+            {
+                secret = ReadString(root, "Secret");
+                _legacySecret = secret is not null;
+                if (_legacySecret) _error = "Ключ Telegram пока хранится в старом открытом файле; требуется успешное сохранение с DPAPI.";
+            }
+            _snapshot = new(path, secret, autoStart);
+        }
+        catch
+        {
+            _readFailed = true;
+            _error = "Не удалось прочитать настройки Telegram. Существующий файл не изменён.";
+        }
+    }
+
+    private static string? ReadString(JsonElement root, string name)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&
+           !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString() : null;
 }

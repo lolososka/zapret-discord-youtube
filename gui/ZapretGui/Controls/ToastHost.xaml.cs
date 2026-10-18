@@ -23,6 +23,7 @@ public partial class ToastHost : System.Windows.Controls.UserControl
     private const int ReducedMs = 120;
 
     private readonly List<ToastEntry> _live = new();
+    private readonly HashSet<ToastEntry> _closing = [];
 
     public ToastHost()
     {
@@ -33,6 +34,8 @@ public partial class ToastHost : System.Windows.Controls.UserControl
 
     /// <summary>Живой экземпляр хоста; выставляется в Loaded.</summary>
     public static ToastHost? Current { get; private set; }
+
+    public int VisibleCount => Stack.Children.Count;
 
     /// <summary>Показать тост из любого потока; без хоста сообщение молча теряется.</summary>
     public static void Post(string message, ToastKind kind = ToastKind.Info)
@@ -61,9 +64,11 @@ public partial class ToastHost : System.Windows.Controls.UserControl
         }
 
         // Самый старый уходит первым, чтобы стек не перерастал четыре карточки.
-        while (_live.Count >= MaxVisible)
+        while (Stack.Children.Count >= MaxVisible)
         {
-            Dismiss(_live[0]);
+            var oldest = _closing.FirstOrDefault() ?? _live.FirstOrDefault();
+            if (oldest is null) break;
+            RemoveImmediately(oldest);
         }
 
         ToastEntry entry = BuildToast(message, kind);
@@ -83,12 +88,13 @@ public partial class ToastHost : System.Windows.Controls.UserControl
             Current = null;
         }
 
-        foreach (ToastEntry entry in _live)
+        foreach (ToastEntry entry in _live.Concat(_closing).ToArray())
         {
-            entry.Timer.Stop();
+            RemoveImmediately(entry);
         }
 
         _live.Clear();
+        _closing.Clear();
         Stack.Children.Clear();
     }
 
@@ -213,11 +219,14 @@ public partial class ToastHost : System.Windows.Controls.UserControl
         root.Children.Add(shadow);
         root.Children.Add(card);
 
-        var entry = new ToastEntry(root, move);
+        IconInteraction.SetMotion(glyph, IconMotion.Pulse);
+        var entry = new ToastEntry(root, move, glyph);
 
         close.Click += (_, _) => Dismiss(entry);
         root.MouseEnter += (_, _) => HoldDwell(entry);
         root.MouseLeave += (_, _) => ResumeDwell(entry);
+        root.GotKeyboardFocus += (_, _) => HoldDwell(entry);
+        root.LostKeyboardFocus += (_, _) => { if (!root.IsMouseOver && !root.IsKeyboardFocusWithin) ResumeDwell(entry); };
 
         return entry;
     }
@@ -263,7 +272,7 @@ public partial class ToastHost : System.Windows.Controls.UserControl
             entry.Timer.Stop();
             Dismiss(entry);
         };
-        entry.StartedAt = DateTime.UtcNow;
+        entry.StartedAt = Environment.TickCount64;
         entry.Timer.Start();
     }
 
@@ -275,7 +284,7 @@ public partial class ToastHost : System.Windows.Controls.UserControl
         }
 
         entry.Timer.Stop();
-        TimeSpan spent = DateTime.UtcNow - entry.StartedAt;
+        TimeSpan spent = TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - entry.StartedAt));
         entry.Remaining = entry.Remaining - spent;
         if (entry.Remaining < TimeSpan.FromMilliseconds(600))
         {
@@ -285,13 +294,13 @@ public partial class ToastHost : System.Windows.Controls.UserControl
 
     private static void ResumeDwell(ToastEntry entry)
     {
-        if (entry.Dismissing || entry.Timer.IsEnabled)
+        if (entry.Dismissing || entry.Timer.IsEnabled || entry.Root.IsMouseOver || entry.Root.IsKeyboardFocusWithin)
         {
             return;
         }
 
         entry.Timer.Interval = entry.Remaining;
-        entry.StartedAt = DateTime.UtcNow;
+        entry.StartedAt = Environment.TickCount64;
         entry.Timer.Start();
     }
 
@@ -339,6 +348,7 @@ public partial class ToastHost : System.Windows.Controls.UserControl
             board.Remove(entry.Root);
             entry.Root.Opacity = 1;
             entry.Move.Y = 0;
+            IconInteraction.Play(entry.Glyph);
         };
 
         entry.Board = board;
@@ -353,6 +363,7 @@ public partial class ToastHost : System.Windows.Controls.UserControl
         }
 
         entry.Dismissing = true;
+        _closing.Add(entry);
         entry.Timer.Stop();
         _live.Remove(entry);
 
@@ -403,6 +414,7 @@ public partial class ToastHost : System.Windows.Controls.UserControl
             board.Remove(entry.Root);
             entry.Root.Opacity = 0;
             Stack.Children.Remove(entry.Root);
+            _closing.Remove(entry);
         };
 
         entry.Board = board;
@@ -411,16 +423,18 @@ public partial class ToastHost : System.Windows.Controls.UserControl
 
     private sealed class ToastEntry
     {
-        public ToastEntry(Grid root, TranslateTransform move)
+        public ToastEntry(Grid root, TranslateTransform move, FrameworkElement glyph)
         {
             Root = root;
             Move = move;
+            Glyph = glyph;
             Timer = new DispatcherTimer(DispatcherPriority.Normal, root.Dispatcher);
         }
 
         public Grid Root { get; }
 
         public TranslateTransform Move { get; }
+        public FrameworkElement Glyph { get; }
 
         public DispatcherTimer Timer { get; }
 
@@ -428,8 +442,16 @@ public partial class ToastHost : System.Windows.Controls.UserControl
 
         public TimeSpan Remaining { get; set; }
 
-        public DateTime StartedAt { get; set; }
+        public long StartedAt { get; set; }
 
         public bool Dismissing { get; set; }
+    }
+
+    private void RemoveImmediately(ToastEntry entry)
+    {
+        entry.Dismissing = true; entry.Timer.Stop();
+        var board = entry.Board; entry.Board = null;
+        if (board is not null) { board.Stop(entry.Root); board.Remove(entry.Root); }
+        _live.Remove(entry); _closing.Remove(entry); Stack.Children.Remove(entry.Root);
     }
 }

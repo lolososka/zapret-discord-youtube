@@ -1,0 +1,33 @@
+<Application x:Class="ZapretGui.Preview.PreviewApp"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Startup="OnStartup" ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+                <ResourceDictionary Source="pack://application:,,,/ZapretGUI;component/Themes/Palette.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/ZapretGUI;component/Themes/Typography.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/ZapretGUI;component/Themes/Icons.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/ZapretGUI;component/Themes/Animations.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/ZapretGUI;component/Themes/Controls.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/ZapretGUI;component/Themes/Refined.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Panel" TargetType="Border">
+                <Setter Property="Background" Value="#10141B" /><Setter Property="BorderBrush" Value="#242A34" />
+                <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="20" />
+            </Style>
+            <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="#94A1B2" /><Setter Property="FontSize" Value="12" /></Style>
+            <Style x:Key="Micro" TargetType="TextBlock"><Setter Property="Foreground" Value="#6B7889" /><Setter Property="FontSize" Value="10.5" /></Style>
+            <Style x:Key="NavButton" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="Height" Value="44" />
+                <Setter Property="Margin" Value="0,3" /><Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#94A1B2" />
+                <Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="12,0" />
+            </Style>
+            <Style TargetType="ui:SymbolIcon"><Setter Property="FontSize" Value="18" /></Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

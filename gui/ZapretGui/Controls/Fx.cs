@@ -25,8 +25,8 @@ public static class Fx
     private static readonly CubicEase EaseOutCubic = Freeze(new CubicEase { EasingMode = EasingMode.EaseOut });
     private static readonly QuadraticEase EaseOutQuad = Freeze(new QuadraticEase { EasingMode = EasingMode.EaseOut });
 
-    private static readonly TimeSpan RevealDuration = TimeSpan.FromMilliseconds(160);
-    private static readonly TimeSpan RevealStagger = TimeSpan.FromMilliseconds(22);
+    private static readonly TimeSpan RevealDuration = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan RevealStagger = TimeSpan.FromMilliseconds(18);
     private static readonly TimeSpan HoverInDuration = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan HoverOutDuration = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan ReducedDuration = TimeSpan.FromMilliseconds(120);
@@ -41,12 +41,37 @@ public static class Fx
     private const string OverlayPartName = "PART_HoverOverlay";
 
     /// <summary>Глобальный режим пониженной анимации (§7, последняя строка).</summary>
-    public static bool ReducedMotion { get; set; }
+    private static bool _reducedMotion;
+    public static event EventHandler? MotionPreferenceChanged;
+    public static bool ReducedMotion
+    {
+        get => _reducedMotion;
+        set
+        {
+            if (_reducedMotion == value) return;
+            _reducedMotion = value;
+            MotionPreferenceChanged?.Invoke(null, EventArgs.Empty);
+        }
+    }
+
+    private static bool _cursorBackgroundEnabled = true;
+    public static event EventHandler? CursorBackgroundPreferenceChanged;
+    public static bool CursorBackgroundEnabled
+    {
+        get => _cursorBackgroundEnabled;
+        set
+        {
+            if (_cursorBackgroundEnabled == value) return;
+            _cursorBackgroundEnabled = value;
+            CursorBackgroundPreferenceChanged?.Invoke(null, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Пересчитывает <see cref="ReducedMotion"/> по настройке, системе и классу GPU.</summary>
     public static void DetectReducedMotion()
     {
         var reduced = false;
+        try { CursorBackgroundEnabled = AppSettings.Current.CursorBackground; } catch { }
 
         try { reduced |= AppSettings.Current.ReducedMotion; }
         catch { /* настройки недоступны — не повод падать */ }
@@ -154,11 +179,7 @@ public static class Fx
         fe.MouseEnter -= OnHoverEnter;
         fe.MouseLeave -= OnHoverLeave;
 
-        if (e.NewValue is not true)
-            return;
-
-        fe.MouseEnter += OnHoverEnter;
-        fe.MouseLeave += OnHoverLeave;
+        // Surface-wide hover overlays obscure live data; feedback belongs to controls only.
     }
 
     private static void OnHoverEnter(object sender, MouseEventArgs e) => PlayHover(sender as FrameworkElement, true);
@@ -258,7 +279,7 @@ public static class Fx
 
             fe.RenderTransformOrigin = new Point(0.5, 0.5);
 
-            var to = down ? PressScaleTo : 1.0;
+            var to = down && !ReducedMotion ? PressScaleTo : 1.0;
             var duration = down ? PressDownDuration : PressUpDuration;
 
             Run(scale, ScaleTransform.ScaleXProperty,

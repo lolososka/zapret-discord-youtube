@@ -4,7 +4,8 @@
              xmlns:local="clr-namespace:ZapretGui.Controls"
              Focusable="False"
              UseLayoutRounding="True"
-             SnapsToDevicePixels="True">
+             SnapsToDevicePixels="False"
+             RenderOptions.EdgeMode="Unspecified">
 
     <UserControl.Resources>
 
@@ -29,27 +30,8 @@
                                      IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="FocusRing"
-                                                             Storyboard.TargetProperty="Opacity"
-                                                             To="1" Duration="0:0:0.09"
-                                                             FillBehavior="HoldEnd" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="FocusRing"
-                                                             Storyboard.TargetProperty="Opacity"
-                                                             To="0" Duration="0:0:0.09"
-                                                             FillBehavior="HoldEnd" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -90,11 +72,10 @@
             </Grid.RenderTransform>
 
             <!-- (a) Амбиентная лужа. Свечение — это градиент, а не DropShadowEffect. -->
-            <Ellipse x:Name="AmbientPool" Width="300" Height="300"
+            <Ellipse x:Name="AmbientPool" Width="300" Height="300" Visibility="Collapsed"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
                      Opacity="0" IsHitTestVisible="False"
-                     RenderTransformOrigin="0.5,0.5"
-                     CacheMode="BitmapCache">
+                     RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform>
                     <ScaleTransform x:Name="PoolScale" ScaleX="1" ScaleY="1" />
                 </Ellipse.RenderTransform>
@@ -165,7 +146,7 @@
                 <local:ArcSegmentShape.Stroke>
                     <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
                         <GradientStop x:Name="ScannerStopTail" Offset="0.0" Color="#0029C4FA" />
-                        <GradientStop Offset="0.55" Color="#5529C4FA" />
+                        <GradientStop x:Name="ScannerStopMid" Offset="0.55" Color="#55F2F2F2" />
                         <GradientStop x:Name="ScannerStopHead" Offset="1.0" Color="#FFFFFFFF" />
                     </LinearGradientBrush>
                 </local:ArcSegmentShape.Stroke>
@@ -180,12 +161,18 @@
                      HorizontalAlignment="Center" VerticalAlignment="Center"
                      Stroke="{DynamicResource BrushAccentMid}" StrokeThickness="1.5"
                      Fill="{x:Null}" Opacity="0" IsHitTestVisible="False"
-                     CacheMode="BitmapCache"
                      RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform>
                     <ScaleTransform x:Name="PingScale" ScaleX="1" ScaleY="1" />
                 </Ellipse.RenderTransform>
             </Ellipse>
+
+            <!-- The hover light shares the face's contour, without changing its layout slot. -->
+            <Ellipse x:Name="HoverHalo" Width="164" Height="164"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Stroke="{DynamicResource BrushAccentDim}" StrokeThickness="1.25"
+                     Fill="{DynamicResource BrushAccentWash}" Opacity="0"
+                     IsHitTestVisible="False" />
 
             <!-- (g) Лицо диска. -->
             <Ellipse x:Name="DialFace" Width="152" Height="152"
@@ -193,10 +180,7 @@
                      Stroke="{StaticResource BrushHairlineStrong}" StrokeThickness="1"
                      IsHitTestVisible="False">
                 <Ellipse.Fill>
-                    <RadialGradientBrush GradientOrigin="0.5,0.35" Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop x:Name="FaceStopCore" Offset="0.0" Color="#FF141922" />
-                        <GradientStop x:Name="FaceStopEdge" Offset="1.0" Color="#FF0C1017" />
-                    </RadialGradientBrush>
+                    <SolidColorBrush x:Name="FaceBrush" Color="#FF131313" />
                 </Ellipse.Fill>
             </Ellipse>
 
@@ -217,8 +201,7 @@
                      HorizontalAlignment="Center" VerticalAlignment="Center"
                      Stroke="{DynamicResource BrushAccentStart}" StrokeThickness="2"
                      Fill="{x:Null}" Opacity="0" IsHitTestVisible="False"
-                     RenderTransformOrigin="0.5,0.5"
-                     CacheMode="BitmapCache">
+                     RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform>
                     <ScaleTransform x:Name="ShockScale" ScaleX="0.62" ScaleY="0.62" />
                 </Ellipse.RenderTransform>
@@ -232,6 +215,7 @@
         </Grid>
 
         <!-- ============ (k) Подписи под сборкой ============ -->
+        <StackPanel x:Name="Details">
         <TextBlock x:Name="CaptionText" Style="{StaticResource DialCaptionStyle}"
                    Margin="0,20,0,0" Text="ОБХОД ВЫКЛЮЧЕН"
                    Foreground="{StaticResource BrushTextSecondary}" />
@@ -242,6 +226,7 @@
         <TextBlock Style="{StaticResource MicroLabelStyle}"
                    HorizontalAlignment="Center" Margin="0,4,0,0"
                    Text="ВРЕМЯ РАБОТЫ" />
+        </StackPanel>
 
     </StackPanel>
 </UserControl>

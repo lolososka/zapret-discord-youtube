@@ -81,7 +81,7 @@
 
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource SectionTitleStyle}"
-                                   Text="Как вас видят сайты" />
+                                   Text="Внешний IP" />
                         <TextBlock Style="{StaticResource CaptionTextStyle}"
                                    Margin="0,4,0,0"
                                    Foreground="{StaticResource BrushTextTertiary}"
@@ -266,7 +266,7 @@
                 <!-- ============ Честное пояснение ============ -->
                 <TextBlock Margin="0,14,0,0"
                            Style="{StaticResource NoteTextStyle}"
-                           Text="Обход DPI не меняет ни IP-адрес, ни страну: winws.exe правит только заголовки пакетов, а трафик по-прежнему идёт через вашего провайдера. Чтобы сайты видели другую страну, нужен VPN или прокси — они действительно ведут трафик через чужой сервер. Здесь показано ровно то, что видит сайт на той стороне." />
+                           Text="Zapret не меняет IP и страну. Запрос отправляется внешнему сервису." />
 
             </StackPanel>
         </Grid>

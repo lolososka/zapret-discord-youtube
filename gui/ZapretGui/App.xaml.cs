@@ -142,7 +142,9 @@ public partial class App : Application
         MessageBox.Show(
             "Произошла ошибка, но приложение продолжит работу.\n\n" +
             e.Exception.Message + "\n\n" +
-            $"Подробности записаны в:\n{AppPaths.LogFile}",
+            (LocalPrivacySettings.Instance.PersistLogs
+                ? $"Журнал ошибок включён:\n{AppPaths.LogFile}"
+                : "Запись журнала на диск выключена."),
             "Zapret Control Center",
             MessageBoxButton.OK, MessageBoxImage.Warning);
     }
@@ -153,7 +155,7 @@ public partial class App : Application
         try
         {
             var text = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {(fatal ? "FATAL" : "ERROR")}{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}";
-            File.AppendAllText(AppPaths.LogFile, text);
+            LocalPrivacySettings.Instance.TryWriteLog(() => File.AppendAllText(AppPaths.LogFile, text));
         }
         catch { /* логирование не должно ронять приложение */ }
     }

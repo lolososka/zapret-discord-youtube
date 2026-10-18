@@ -29,6 +29,17 @@ public sealed class Strategy : ObservableObject
     /// <summary>Технический разбор аргументов — только для подсказки и диалога «Подробнее».</summary>
     public string TechnicalSummary { get; init; } = string.Empty;
 
+    public string PacketSummary
+    {
+        get
+        {
+            var modes = System.Text.RegularExpressions.Regex.Matches(RawCommandLine, @"--dpi-desync=([^\s]+)")
+                .Select(match => match.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
+            var text = string.Join(" · ", modes);
+            return string.IsNullOrWhiteSpace(text) ? "Своя конфигурация" : text;
+        }
+    }
+
     public int SortKey { get; init; }
 
     /// <summary>
