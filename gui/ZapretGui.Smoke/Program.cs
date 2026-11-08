@@ -69,6 +69,7 @@ internal static class Program
             {
                 RunVersionPolicySmoke();
                 _checks += TrafficCounterSmoke.Run();
+                _checks += PerformanceSmoke.Run();
                 _checks += OwnedProcessStopperSmoke.Run();
                 RunServiceOwnershipSmoke();
                 RunStrategyParserSmoke();

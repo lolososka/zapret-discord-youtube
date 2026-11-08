@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.NetworkInformation;
 using System.Windows.Threading;
 
 namespace ZapretGui.Core;
@@ -143,7 +142,8 @@ public sealed class TrafficMonitor : ObservableObject
             var (adapters, pid, memoryMb, stamp, sampledAt) = snapshot.Value;
 
             WinwsPid = pid;
-            WinwsMemoryMb = memoryMb;
+            // NaN — процесс жив, но прочитать память не дали права: держим прошлое значение.
+            if (pid.HasValue && double.IsFinite(memoryMb)) WinwsMemoryMb = memoryMb;
 
             var seconds = _prevStamp == 0 ? 0 : Stopwatch.GetElapsedTime(_prevStamp, stamp).TotalSeconds;
             var sample = _counter.Take(adapters, seconds);
@@ -167,60 +167,22 @@ public sealed class TrafficMonitor : ObservableObject
 
     private static (IReadOnlyList<AdapterTrafficSnapshot> adapters, int? pid, double memoryMb, long stamp, DateTimeOffset sampledAt)? Collect()
     {
-        var adapters = new List<AdapterTrafficSnapshot>();
+        IReadOnlyList<AdapterTrafficSnapshot> adapters;
         try
         {
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (nic.OperationalStatus != OperationalStatus.Up) continue;
-                if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-
-                try
-                {
-                    var s = nic.GetIPStatistics();
-                    adapters.Add(new AdapterTrafficSnapshot(
-                        nic.Id,
-                        s.UnicastPacketsReceived + s.UnicastPacketsSent,
-                        s.BytesReceived,
-                        s.BytesSent));
-                }
-                catch (NetworkInformationException)
-                {
-                    // Адаптер мог исчезнуть во время перечисления; остальные продолжают учитываться.
-                }
-            }
+            // GetIfTable2 вместо NetworkInterface.GetAllNetworkInterfaces: на машине
+            // с виртуальными адаптерами разница — десятки миллисекунд на каждый замер.
+            adapters = NetworkCounters.Read();
         }
-        catch
+        catch (Exception ex)
         {
+            App.WriteCrashLog(ex, fatal: false);
             return null;
         }
 
-        int? pid = null;
-        double memoryMb = 0;
-        try
-        {
-            var procs = Process.GetProcessesByName("winws");
-            try
-            {
-                if (procs.Length > 0)
-                {
-                    var currentPid = procs[0].Id;
-                    var currentMemoryMb = procs[0].WorkingSet64 / 1024d / 1024d;
-                    pid = currentPid;
-                    memoryMb = currentMemoryMb;
-                }
-            }
-            finally
-            {
-                foreach (var p in procs) p.Dispose();
-            }
-        }
-        catch
-        {
-            // Процесс мог умереть между перечислением и чтением — не страшно.
-        }
+        var (pid, memoryMb) = WinwsProcessProbe.Sample();
 
-        return (adapters, pid, memoryMb, Stopwatch.GetTimestamp(),DateTimeOffset.Now);
+        return (adapters, pid, memoryMb, Stopwatch.GetTimestamp(), DateTimeOffset.Now);
     }
 
     private static string FormatRate(double bytesPerSecond)

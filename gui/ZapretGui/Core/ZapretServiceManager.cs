@@ -18,6 +18,10 @@ public static class ZapretServiceManager
 
     public static async Task<ServiceState> QueryAsync(string serviceName = "zapret")
     {
+        // Основной путь — прямой запрос к SCM: без запуска sc.exe на каждый опрос.
+        if (ServiceStatusProbe.TryQuery(serviceName, out var fast))
+            return fast;
+
         try
         {
             var r = await ProcessUtil.ScAsync($"query \"{serviceName}\"").ConfigureAwait(false);
