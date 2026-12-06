@@ -1,345 +1,89 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-accent="mono">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#06070a">
+  <meta name="theme-color" content="#070707">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
+  <link rel="icon" href="/zapret-discord-youtube/assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/zapret-discord-youtube/assets/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/zapret-discord-youtube/styles.css?v=20">
   <title>Маршрут не найден — Zapret Control Center</title>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      root.classList.add("js");
+      try {
+        const accent = localStorage.getItem("zcc-accent");
+        if (accent && /^(mono|cyan|violet|emerald|rose|amber)$/.test(accent)) root.dataset.accent = accent;
+      } catch {}
+    })();
+  </script>
   <style>
-    :root {
-      color-scheme: dark;
-      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-      --void: #06070a;
-      --panel: #0d1016;
-      --bone: #e9e5dd;
-      --paper: #cfc8bc;
-      --steel: #8992a2;
-      --line: rgba(183, 194, 211, 0.16);
-      --signal: #8b57ff;
-      --cold: #6e8dff;
-      --oxide: #ef6573;
-    }
+    body { min-height: 100svh; display: flex; flex-direction: column; }
+    .nf-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 26px 0; }
+    .nf-code { font: 500 11px/1 var(--f-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--text-4); }
+    .nf { flex: 1; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: clamp(30px, 6vw, 90px); padding: 30px 0 80px; }
+    .nf h1 { font: 680 clamp(56px, 9vw, 132px)/.9 var(--f-display); letter-spacing: -.06em; }
+    .nf h1 span { color: #5f5f5f; }
+    .nf__lead { margin-top: 26px; max-width: 460px; color: var(--text-2); font-size: 18px; }
+    .nf__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+    .nf .js-in { opacity: 0; transform: translateY(24px); filter: blur(6px); transition: opacity 1s var(--ease), transform 1.2s var(--ease), filter 1s; transition-delay: calc(var(--d, 0) * 90ms); }
+    .nf.is-in .js-in { opacity: 1; transform: none; filter: none; }
 
-    * { box-sizing: border-box; }
-
-    html { min-width: 320px; background: var(--void); }
-
-    body {
-      min-height: 100svh;
-      margin: 0;
-      overflow-x: hidden;
-      background:
-        linear-gradient(90deg, rgba(6, 7, 10, 0.98) 0 42%, rgba(6, 7, 10, 0.72) 100%),
-        linear-gradient(rgba(6, 7, 10, 0.48), rgba(6, 7, 10, 0.94)),
-        url("/zapret-discord-youtube/assets/photo-terminal.webp") right center / min(62vw, 940px) auto no-repeat,
-        var(--void);
-      color: var(--paper);
-    }
-
-    body::before {
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(110, 141, 255, 0.025) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(110, 141, 255, 0.025) 1px, transparent 1px);
-      background-size: 40px 40px;
-      content: "";
-      mask-image: linear-gradient(90deg, transparent, #000 42%, transparent);
-      pointer-events: none;
-    }
-
-    a, button { -webkit-tap-highlight-color: transparent; }
-
-    button { font: inherit; }
-
-    :focus-visible {
-      outline: 2px solid var(--bone);
-      outline-offset: 4px;
-    }
-
-    .header {
-      position: fixed;
-      z-index: 10;
-      inset: 0 0 auto;
-      height: 66px;
-      border-bottom: 1px solid var(--line);
-      background: rgba(6, 7, 10, 0.9);
-      backdrop-filter: blur(18px);
-    }
-
-    .header__inner,
-    .layout {
-      width: min(100% - 64px, 1360px);
-      margin-inline: auto;
-    }
-
-    .header__inner {
-      display: flex;
-      height: 100%;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-      color: var(--bone);
-      text-decoration: none;
-    }
-
-    .brand img { width: 36px; height: 36px; border-radius: 9px; }
-
-    .brand span { display: grid; gap: 1px; }
-
-    .brand strong {
-      font: 650 0.78rem Bahnschrift, "Arial Narrow", sans-serif;
-      letter-spacing: 0.18em;
-    }
-
-    .brand small {
-      color: var(--steel);
-      font: 600 0.47rem "Cascadia Mono", Consolas, monospace;
-      letter-spacing: 0.14em;
-    }
-
-    .header__code {
-      color: var(--steel);
-      font: 600 0.6rem "Cascadia Mono", Consolas, monospace;
-      letter-spacing: 0.12em;
-    }
-
-    .layout {
-      position: relative;
-      z-index: 1;
-      display: grid;
-      min-height: 100svh;
-      grid-template-columns: minmax(0, 0.86fr) minmax(420px, 1.14fr);
-      align-items: center;
-      gap: clamp(58px, 9vw, 150px);
-      padding-block: 116px 54px;
-    }
-
-    .layout > * { min-width: 0; }
-
-    .eyebrow {
-      margin: 0 0 24px;
-      color: var(--cold);
-      font: 700 0.65rem "Cascadia Mono", Consolas, monospace;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-    }
-
-    h1 {
-      max-width: 650px;
-      margin: 0;
-      color: var(--bone);
-      font: 700 clamp(4.8rem, 9vw, 9.2rem)/0.78 Bahnschrift, "Arial Narrow", sans-serif;
-      letter-spacing: -0.075em;
-    }
-
-    .lead {
-      max-width: 430px;
-      margin: 34px 0 0;
-      color: var(--steel);
-      font-size: 0.92rem;
-      line-height: 1.7;
-    }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-top: 34px;
-    }
-
-    .action {
-      display: inline-flex;
-      min-height: 48px;
-      align-items: center;
-      justify-content: center;
-      border: 1px solid var(--line);
-      border-radius: 4px;
-      padding: 0 18px;
-      background: rgba(13, 16, 22, 0.78);
-      color: var(--paper);
-      cursor: pointer;
-      font: 650 0.68rem "Cascadia Mono", Consolas, monospace;
-      letter-spacing: 0.06em;
-      text-decoration: none;
-      text-transform: uppercase;
-      transition: border-color 180ms ease, color 180ms ease, transform 180ms ease;
-    }
-
-    .action:hover { border-color: var(--cold); color: var(--bone); transform: translateY(-2px); }
-
-    .action--primary { border-color: var(--bone); background: var(--bone); color: var(--void); }
-
-    .action--primary:hover { border-color: #fff; background: #fff; color: var(--void); }
-
-    .trace {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: rgba(8, 10, 14, 0.87);
-      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.42);
-      backdrop-filter: blur(14px);
-    }
-
-    .trace__bar {
-      display: flex;
-      min-height: 48px;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid var(--line);
-      padding: 0 17px;
-      color: var(--steel);
-      font: 600 0.6rem "Cascadia Mono", Consolas, monospace;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .trace__bar span::before {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      margin-right: 9px;
-      border-radius: 50%;
-      background: var(--oxide);
-      box-shadow: 0 0 11px rgba(195, 61, 75, 0.62);
-      content: "";
-    }
-
-    .trace__bar b { color: var(--oxide); font-weight: 650; }
-
-    .trace ol { margin: 0; padding: 0 28px; list-style: none; }
-
-    .trace li {
-      position: relative;
-      display: grid;
-      min-height: 76px;
-      grid-template-columns: 72px 1fr auto;
-      align-items: center;
-      border-bottom: 1px solid var(--line);
-      color: rgba(174, 184, 201, 0.82);
-      font-family: "Cascadia Mono", Consolas, monospace;
-      transition: color 220ms ease, transform 300ms ease;
-    }
-
-    .trace li::after {
-      position: absolute;
-      right: 0;
-      bottom: -1px;
-      left: 0;
-      height: 1px;
-      background: linear-gradient(90deg, var(--cold), var(--signal), transparent);
-      content: "";
-      transform: scaleX(0);
-      transform-origin: left;
-      transition: transform 360ms ease;
-    }
-
-    .trace li span { color: var(--cold); font-size: 0.62rem; }
-
-    .trace li strong { color: inherit; font-size: 0.82rem; letter-spacing: 0.05em; }
-
-    .trace li em { color: inherit; font-size: 0.57rem; font-style: normal; }
-
-    .trace li.is-active,
-    .trace li.is-done { color: var(--bone); transform: translateX(7px); }
-
-    .trace li.is-failed { color: var(--oxide); transform: translateX(7px); }
-
-    .trace li.is-active::after,
-    .trace li.is-done::after { transform: scaleX(1); }
-
-    .trace li.is-done span { color: #52b788; }
-
-    .trace__status {
-      min-height: 57px;
-      margin: 0;
-      padding: 19px 28px;
-      color: var(--steel);
-      font: 600 0.62rem "Cascadia Mono", Consolas, monospace;
-      letter-spacing: 0.05em;
-    }
-
-    .trace.is-complete .trace__bar b { color: #52b788; }
-
-    @media (max-width: 860px) {
-      body {
-        background:
-          linear-gradient(rgba(6, 7, 10, 0.8), rgba(6, 7, 10, 0.98)),
-          url("/zapret-discord-youtube/assets/photo-terminal.webp") center top / 150% auto no-repeat,
-          var(--void);
-      }
-
-      .layout {
-        grid-template-columns: 1fr;
-        gap: 54px;
-        padding-top: 126px;
-      }
-
-      h1 { max-width: 720px; }
-    }
-
-    @media (max-width: 560px) {
-      .header__inner,
-      .layout { width: min(100% - 28px, 1360px); }
-
-      .brand small,
-      .header__code { display: none; }
-
-      .layout { gap: 42px; padding-bottom: 28px; }
-
-      h1 { max-width: 100%; font-size: clamp(3.5rem, 18vw, 5.8rem); }
-
-      .actions { display: grid; grid-template-columns: 1fr; }
-
-      .trace ol { padding-inline: 16px; }
-
-      .trace li { grid-template-columns: 52px 1fr; }
-
-      .trace li em { display: none; }
-
-      .trace__status { padding-inline: 16px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        scroll-behavior: auto !important;
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-      }
-    }
+    .trace { position: relative; padding: 26px; border-radius: 26px; border: 1px solid var(--line-2); background: linear-gradient(180deg, #121212, #0b0b0b); overflow: hidden; }
+    .trace::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--danger), transparent); opacity: .6; transition: background .6s; }
+    .trace.is-complete::before { background: linear-gradient(90deg, transparent, var(--accent), transparent); }
+    .trace__bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; font: 500 12px/1 var(--f-mono); color: var(--text-3); }
+    .trace__bar b { font-weight: 600; padding: 6px 9px; border-radius: 8px; color: var(--danger); background: rgba(255, 95, 109, .1); border: 1px solid rgba(255, 95, 109, .25); transition: color .4s, background .4s, border-color .4s; }
+    .trace.is-complete .trace__bar b { color: var(--ok); background: rgba(53, 224, 161, .1); border-color: rgba(53, 224, 161, .25); }
+    .trace ol { position: relative; display: flex; flex-direction: column; gap: 8px; }
+    .trace li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 14px; padding: 13px 14px; border-radius: 14px; background: #101010; border: 1px solid var(--line); transition: border-color .4s, background .4s, transform .5s var(--ease); }
+    .trace li > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-3); font: 500 11px/1 var(--f-mono); color: var(--text-3); transition: background .4s, color .4s, border-color .4s; }
+    .trace li strong { font: 600 14px/1.2 var(--f-mono); letter-spacing: .06em; }
+    .trace li em { font-style: normal; font-size: 13px; color: var(--text-3); }
+    .trace li.is-active { border-color: var(--accent); transform: translateX(6px); }
+    .trace li.is-active > span { border-color: var(--line-3); border-top-color: var(--accent); animation: spin .7s linear infinite; color: transparent; }
+    .trace li.is-done > span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .trace li.is-failed { border-color: rgba(255, 95, 109, .4); }
+    .trace li.is-failed > span { background: var(--danger); border-color: var(--danger); color: #0a0a0a; }
+    .trace__status { margin-top: 18px; font: 500 13px/1.5 var(--f-mono); color: var(--text-3); }
+    .trace.is-complete .trace__status { color: var(--ok); }
+    .trace.is-error .trace__status { color: var(--danger); }
+    .nf-ring { position: absolute; right: -180px; top: -180px; width: 420px; height: 420px; border-radius: 50%; border: 1px dashed #222; animation: spin 60s linear infinite; pointer-events: none; }
+    .nf-foot { padding: 24px 0 30px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-4); }
+    @media (max-width: 860px) { .nf { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { .nf .js-in { opacity: 1; transform: none; filter: none; } }
   </style>
 </head>
-<body>
-  <header class="header">
-    <div class="header__inner">
-      <a class="brand" href="/zapret-discord-youtube/">
-        <img src="/zapret-discord-youtube/assets/brand-icon.png" width="36" height="36" alt="">
-        <span><strong>ZAPRET</strong><small>CONTROL CENTER</small></span>
-      </a>
-      <span class="header__code">HTTP · 404 / NO_ROUTE</span>
-    </div>
+<body data-power="off">
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-z" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="var(--accent)"/><path d="M9.5 9h13v3.1l-8.6 8.4h8.6V23h-13v-3.1l8.6-8.4H9.5z" fill="var(--accent-ink)"/></symbol>
+  </svg>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="wrap nf-top">
+    <a class="brand" href="/zapret-discord-youtube/">
+      <svg class="brand__mark" aria-hidden="true"><use href="#i-z"/></svg>
+      <span class="brand__word">ZAPRET</span>
+    </a>
+    <span class="nf-code">HTTP · 404 / NO_ROUTE</span>
   </header>
 
-  <main class="layout">
+  <main class="wrap nf" data-nf>
     <section>
-      <p class="eyebrow">Маршрут не найден</p>
-      <h1>404.<br>Связь<br>оборвана.</h1>
-      <p class="lead">Такого адреса нет. Можно вернуться сразу или локально проверить путь до главной страницы.</p>
-      <div class="actions">
-        <a class="action action--primary" href="/zapret-discord-youtube/">На главную</a>
-        <button class="action" type="button" data-trace-run>Проверить путь</button>
+      <p class="eyebrow js-in" style="--d:0">Маршрут не найден</p>
+      <h1 class="js-in" style="--d:1">404.<br><span>Связь оборвана.</span></h1>
+      <p class="nf__lead js-in" style="--d:2">Такого адреса нет. Вернитесь на главную или проверьте путь — прямо отсюда.</p>
+      <div class="nf__actions js-in" style="--d:3">
+        <a class="btn btn--accent btn--lg" href="/zapret-discord-youtube/" data-home>На главную</a>
+        <button class="btn btn--ghost btn--lg" type="button" data-trace-run>Проверить путь</button>
       </div>
     </section>
 
-    <section class="trace" data-trace aria-label="Трассировка до главной страницы">
+    <section class="trace js-in" style="--d:4" data-trace aria-label="Трассировка до главной страницы">
+      <span class="nf-ring" aria-hidden="true"></span>
       <header class="trace__bar"><span>route.trace</span><b data-trace-code>NO ROUTE</b></header>
       <ol role="list">
         <li data-trace-step><span>01</span><strong>LOCAL</strong><em>браузер</em></li>
@@ -351,47 +95,41 @@
     </section>
   </main>
 
+  <footer class="wrap nf-foot">Zapret Control Center · неофициальный интерфейс для Flowseal</footer>
+
   <script>
     (() => {
       "use strict";
-
+      const page = document.querySelector("[data-nf]");
       const run = document.querySelector("[data-trace-run]");
-      const home = document.querySelector(".action--primary");
+      const home = document.querySelector("[data-home]");
       const trace = document.querySelector("[data-trace]");
       const code = document.querySelector("[data-trace-code]");
       const status = document.querySelector("[data-trace-status]");
       const steps = Array.from(document.querySelectorAll("[data-trace-step]"));
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
       let timers = [];
-      let activeController = null;
+      let controller = null;
       let sequence = 0;
 
-      const clearTimers = () => {
-        timers.forEach((timer) => window.clearTimeout(timer));
-        timers = [];
-      };
+      requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add("is-in")));
 
-      const cancelRequest = () => {
-        activeController?.abort();
-        activeController = null;
-      };
+      const wait = (ms) => new Promise((resolve) => timers.push(window.setTimeout(resolve, reduced.matches ? 0 : ms)));
 
       const reset = () => {
         sequence += 1;
-        clearTimers();
-        cancelRequest();
+        timers.forEach(window.clearTimeout);
+        timers = [];
+        controller?.abort();
+        controller = null;
         trace.classList.remove("is-complete", "is-error");
         code.textContent = "NO ROUTE";
-        status.textContent = "Ожидается проверка.";
-        run.textContent = "Проверить путь";
-        run.disabled = false;
         steps.forEach((step) => step.classList.remove("is-active", "is-done", "is-failed"));
       };
 
       const checkRoute = async () => {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 5000);
-        activeController = controller;
+        controller = new AbortController();
+        const timeout = window.setTimeout(() => controller?.abort(), 5000);
         try {
           const response = await fetch(home.href, { cache: "no-store", signal: controller.signal });
           return response.ok;
@@ -399,59 +137,39 @@
           return false;
         } finally {
           window.clearTimeout(timeout);
-          if (activeController === controller) activeController = null;
         }
       };
 
-      const finish = (available, runId) => {
-        if (runId !== sequence) return;
-        steps.forEach((step, index) => {
-          step.classList.remove("is-active");
-          step.classList.toggle("is-done", available || index < steps.length - 1);
-          step.classList.toggle("is-failed", !available && index === steps.length - 1);
-        });
-        trace.classList.toggle("is-complete", available);
-        trace.classList.toggle("is-error", !available);
-        code.textContent = available ? "READY" : "NO ROUTE";
-        status.textContent = available ? "Главная страница доступна." : "Главная страница сейчас недоступна.";
-        run.textContent = "Проверить снова";
-        run.disabled = false;
-      };
-
-      run.addEventListener("click", () => {
-        sequence += 1;
-        const runId = sequence;
-        clearTimers();
-        cancelRequest();
-        trace.classList.remove("is-complete", "is-error");
-        code.textContent = "TRACING";
-        status.textContent = "Проверяется локальный маршрут…";
+      run.addEventListener("click", async () => {
+        reset();
+        const id = sequence;
         run.disabled = true;
-        steps.forEach((step) => step.classList.remove("is-active", "is-done", "is-failed"));
-
-        const routeCheck = checkRoute();
-        const complete = () => routeCheck.then((available) => finish(available, runId));
-
-        if (reducedMotion.matches) {
-          complete();
-          return;
+        run.textContent = "Проверяем…";
+        status.textContent = "Трассировка…";
+        for (let i = 0; i < steps.length; i++) {
+          steps[i].classList.add("is-active");
+          let ok = true;
+          if (i === 2) ok = await checkRoute();
+          else await wait(520);
+          if (id !== sequence) return;
+          steps[i].classList.remove("is-active");
+          if (!ok) {
+            steps[i].classList.add("is-failed");
+            trace.classList.add("is-error");
+            code.textContent = "OFFLINE";
+            status.textContent = "Главная страница сейчас недоступна. Попробуйте позже.";
+            run.disabled = false;
+            run.textContent = "Повторить";
+            return;
+          }
+          steps[i].classList.add("is-done");
         }
-
-        steps.forEach((step, index) => {
-          timers.push(window.setTimeout(() => {
-            steps.forEach((candidate, candidateIndex) => {
-              candidate.classList.toggle("is-active", candidateIndex === index);
-              candidate.classList.toggle("is-done", candidateIndex < index);
-            });
-            status.textContent = `Узел ${index + 1}/${steps.length}: ${step.querySelector("strong").textContent}`;
-          }, index * 430));
-        });
-        timers.push(window.setTimeout(complete, steps.length * 430 + 160));
-      });
-
-      window.addEventListener("pagehide", reset);
-      window.addEventListener("pageshow", (event) => {
-        if (event.persisted) reset();
+        trace.classList.add("is-complete");
+        code.textContent = "ROUTE OK";
+        status.textContent = "Маршрут найден — открываем главную…";
+        run.textContent = "Готово";
+        await wait(900);
+        if (id === sequence) window.location.href = home.href;
       });
     })();
   </script>

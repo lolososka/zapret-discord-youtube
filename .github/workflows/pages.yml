@@ -106,22 +106,16 @@ jobs:
           required_files=(
             site/index.html
             site/styles.css
-            site/signal.css
             site/app.js
-            site/signal.js
             site/404.html
             site/robots.txt
             site/sitemap.xml
             site/release.json
-            site/assets/dashboard.png
-            site/assets/user-lists.png
             site/assets/favicon.ico
+            site/assets/favicon.svg
             site/assets/brand-icon.png
+            site/assets/og.png
             site/assets/fsociety-mask.jpg
-            site/assets/fsociety-globe.jpg
-            site/assets/photo-terminal.webp
-            site/assets/photo-crt-memory.webp
-            site/assets/photo-server-rack.webp
           )
 
           for file in "${required_files[@]}"; do
@@ -137,17 +131,11 @@ jobs:
           fi
 
           node --check site/app.js
-          node --check site/signal.js
           grep -Fq './styles.css' site/index.html
-          grep -Fq './signal.css' site/index.html
           grep -Fq './app.js' site/index.html
-          grep -Fq './signal.js' site/index.html
-          grep -Fq './assets/brand-icon.png' site/index.html
+          grep -Fq './assets/favicon.svg' site/index.html
           grep -Fq './assets/fsociety-mask.jpg' site/index.html
-          grep -Fq './assets/fsociety-globe.jpg' site/signal.css
-          grep -Fq './assets/photo-terminal.webp' site/signal.css
-          grep -Fq './assets/photo-crt-memory.webp' site/signal.css
-          grep -Fq './assets/photo-server-rack.webp' site/signal.css
+          grep -Fq '/zapret-discord-youtube/styles.css' site/404.html
 
           echo "Pages base path: ${{ steps.pages.outputs.base_path }}"
 
