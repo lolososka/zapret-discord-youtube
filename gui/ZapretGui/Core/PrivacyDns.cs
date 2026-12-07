@@ -396,7 +396,7 @@ public sealed class PrivacyDnsController : IDisposable
         // Permit recovery from a crash during restoration as well as during initial application.
         saved = saved with { Completed = false };
         _store.Save(saved);
-        foreach (var change in saved.FamilyChanges.Reverse())
+        foreach (var change in Enumerable.Reverse(saved.FamilyChanges))
         {
             current = await _backend.InspectAsync(ct).ConfigureAwait(false);
             if (!CanRecover(saved, current)) return false;
@@ -405,7 +405,7 @@ public sealed class PrivacyDnsController : IDisposable
             if (!actual.SameAssignment(change.Before))
                 await _backend.WriteFamilyAsync(saved.AdapterId, actual, change.Before, ct).ConfigureAwait(false);
         }
-        foreach (var change in saved.DohChanges.Reverse())
+        foreach (var change in Enumerable.Reverse(saved.DohChanges))
         {
             current = await _backend.InspectAsync(ct).ConfigureAwait(false);
             if (!CanRecover(saved, current)) return false;
